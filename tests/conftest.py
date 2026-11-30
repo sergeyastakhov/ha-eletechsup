@@ -1,0 +1,69 @@
+"""Shared fixtures for the Eletechsup tests."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from eletechsup_modbus_library import FAMILY_10IOAXX
+from homeassistant.const import CONF_HOST, CONF_PORT
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.eletechsup.const import (
+    CONF_FAMILY,
+    CONF_MODEL,
+    CONF_TYPE,
+    CONF_UNIT_ID,
+    DOMAIN,
+    TYPE_TCP,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+READ_PRODUCT_ID = "custom_components.eletechsup.config_flow.async_read_product_id"
+
+#: What a 10IOA08 answers in the identification register.
+PRODUCT_ID_10IOA08 = 1008
+MODEL_10IOA08 = "10IOA08"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Let the harness load this custom component in every test."""
+
+
+@pytest.fixture(autouse=True)
+def read_product_id() -> Generator[AsyncMock]:
+    """Answer the identification read as a 10IOA08 would, without touching a bus."""
+    with patch(READ_PRODUCT_ID, new_callable=AsyncMock, return_value=PRODUCT_ID_10IOA08) as read:
+        yield read
+
+
+@pytest.fixture
+def tcp_form() -> dict[str, Any]:
+    """What the user submits on the network step: family, gateway and address."""
+    return {
+        CONF_FAMILY: FAMILY_10IOAXX,
+        CONF_HOST: "192.168.1.50",
+        CONF_PORT: 502,
+        CONF_UNIT_ID: 1,
+    }
+
+
+@pytest.fixture
+def entry_data(tcp_form: dict[str, Any]) -> dict[str, Any]:
+    """Data of an entry for a 10IOA08 behind that gateway."""
+    return {CONF_TYPE: TYPE_TCP, **tcp_form, CONF_MODEL: MODEL_10IOA08}
+
+
+@pytest.fixture
+def mock_entry(entry_data: dict[str, Any]) -> MockConfigEntry:
+    """A config entry describing that module."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="10IOA08 (192.168.1.50:502 #1)",
+        data=entry_data,
+        unique_id="tcp:192.168.1.50:502#1",
+    )
