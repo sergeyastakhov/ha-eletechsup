@@ -13,6 +13,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceProfile,
     MaskRegistersLayout,
+    baudrates_for_family,
     families,
     profiles_for_family,
 )
@@ -64,16 +65,23 @@ def _default(schema: probatio.Schema, key: str) -> Any:
 
 
 def _options(schema: probatio.Schema, key: str) -> Any:
-    """The choices a select field offers."""
-    return schema.schema[_marker(schema, key)].config["options"]
+    """The choices a select field offers, also when it is wrapped in ``All``."""
+    validator = schema.schema[_marker(schema, key)]
+    for part in [validator, *getattr(validator, "validators", ())]:
+        if hasattr(part, "config"):
+            return part.config["options"]
+    message = f"no select in {validator!r}"
+    raise AssertionError(message)
 
 
 async def _open_link(hass: HomeAssistant, step: str) -> dict[str, Any]:
-    """Start the flow and open the form of one transport."""
+    """Start the flow, name the family and the transport, open the link form."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": step})
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_TYPE: step}
+    )
 
 
 async def _open_reconfigure(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
@@ -98,43 +106,34 @@ def _profile(model: str, product_id: int, variants: tuple[str, ...] = ()) -> Dev
     )
 
 
-async def test_menu_offers_both_links(hass: HomeAssistant) -> None:
-    """The first step asks how the module is reached."""
+async def test_the_first_step_asks_the_family_and_the_link(hass: HomeAssistant) -> None:
+    """The family decides the baud rates, so it is asked before the link form."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    schema = result["data_schema"]
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert _options(schema, CONF_FAMILY) == list(families())
+    assert _default(schema, CONF_FAMILY) is None
+    assert _options(schema, CONF_TYPE) == [TYPE_SERIAL, TYPE_TCP]
+    assert _default(schema, CONF_TYPE) is None
+
+
+async def test_the_first_step_without_a_family_is_rejected(hass: HomeAssistant) -> None:
+    """The standard schema validation keeps the form on this step."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
 
-    assert result["type"] is FlowResultType.MENU
-    assert result["step_id"] == "user"
-    assert result["menu_options"] == [TYPE_SERIAL, TYPE_TCP]
-
-
-async def test_the_family_field_offers_the_registry_and_no_default(
-    hass: HomeAssistant,
-) -> None:
-    """The family is a deliberate choice: one entry today, none of them pre-selected."""
-    result = await _open_link(hass, TYPE_TCP)
-    schema = result["data_schema"]
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "tcp"
-    assert _options(schema, CONF_FAMILY) == list(families())
-    assert _default(schema, CONF_FAMILY) is None
-
-
-async def test_a_link_form_without_a_family_is_rejected(hass: HomeAssistant) -> None:
-    """The standard schema validation keeps the form on this step."""
-    result = await _open_link(hass, TYPE_TCP)
-
     with pytest.raises(data_entry_flow.InvalidData):
-        await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_HOST: "192.168.1.50"}
-        )
+        await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TYPE: TYPE_TCP})
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_HOST: "192.168.1.50"}
+        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_TYPE: TYPE_TCP}
     )
-    assert result["step_id"] == "model"
+    assert result["step_id"] == TYPE_TCP
 
 
 async def test_the_model_step_follows_a_successful_read(
@@ -184,7 +183,7 @@ async def test_the_serial_form_starts_from_the_factory_link(
     result = await _open_link(hass, TYPE_SERIAL)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_FAMILY: FAMILY_10IOAXX, CONF_DEVICE: "/dev/ttyUSB0"},
+        {CONF_DEVICE: "/dev/ttyUSB0"},
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MODEL: MODEL_10IOA08}
@@ -196,6 +195,51 @@ async def test_the_serial_form_starts_from_the_factory_link(
     assert result["data"][CONF_STOPBITS] == 1
     assert result["data"][CONF_UNIT_ID] == 1
     assert result["result"].unique_id == "serial:/dev/ttyUSB0:9600:N:1#1"
+
+
+async def test_the_baud_rate_is_a_choice_from_the_family(hass: HomeAssistant) -> None:
+    """A number box invited 9601; the family says which rates exist at all."""
+    result = await _open_link(hass, TYPE_SERIAL)
+    schema = result["data_schema"]
+
+    assert _options(schema, CONF_BAUDRATE) == [
+        str(rate) for rate in baudrates_for_family(FAMILY_10IOAXX)
+    ]
+    assert _default(schema, CONF_BAUDRATE) == "9600"
+
+
+async def test_a_baud_rate_outside_the_family_is_rejected(hass: HomeAssistant) -> None:
+    """The selector refuses a rate the family does not declare, before any frame."""
+    result = await _open_link(hass, TYPE_SERIAL)
+
+    with pytest.raises(data_entry_flow.InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_DEVICE: "/dev/ttyUSB0", CONF_BAUDRATE: "9601"}
+        )
+
+
+@pytest.mark.parametrize(
+    "baudrate",
+    [
+        pytest.param("19200", id="string-from-the-selector"),
+        pytest.param(19200, id="number-from-the-frontend"),
+    ],
+)
+async def test_the_baud_rate_is_stored_as_a_number(
+    hass: HomeAssistant, baudrate: str | int
+) -> None:
+    """Both forms of the value end up as the integer the transport needs."""
+    result = await _open_link(hass, TYPE_SERIAL)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DEVICE: "/dev/ttyUSB0", CONF_BAUDRATE: baudrate}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MODEL: MODEL_10IOA08}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_BAUDRATE] == 19200
+    assert result["result"].unique_id == "serial:/dev/ttyUSB0:19200:N:1#1"
 
 
 @pytest.mark.parametrize(
@@ -213,7 +257,6 @@ async def test_stop_bits_are_accepted_in_either_form(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {
-            CONF_FAMILY: FAMILY_10IOAXX,
             CONF_DEVICE: "/dev/ttyUSB0",
             CONF_STOPBITS: stopbits,
         },
@@ -369,7 +412,7 @@ async def test_a_missing_serial_device_says_it_is_missing(
     result = await _open_link(hass, TYPE_SERIAL)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_FAMILY: FAMILY_10IOAXX, CONF_DEVICE: "/dev/ttyAMA99"},
+        {CONF_DEVICE: "/dev/ttyAMA99"},
     )
 
     assert result["errors"] == {"base": "port_missing"}
@@ -385,7 +428,7 @@ async def test_a_port_that_will_not_open_is_named(
     read_product_id.side_effect = ModbusConnectionError("permission denied")
     result = await _open_link(hass, TYPE_SERIAL)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_DEVICE: str(device)}
+        result["flow_id"], {CONF_DEVICE: str(device)}
     )
 
     assert result["errors"] == {"base": "cannot_open_link"}
@@ -400,7 +443,7 @@ async def test_a_port_open_under_another_name_is_reported(
         result = await _open_link(hass, TYPE_SERIAL)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {CONF_FAMILY: FAMILY_10IOAXX, CONF_DEVICE: "/dev/ttyUSB0"},
+            {CONF_DEVICE: "/dev/ttyUSB0"},
         )
 
     assert result["errors"] == {"base": "port_held_elsewhere"}
@@ -416,7 +459,7 @@ async def test_a_port_held_by_a_yaml_setup_is_named(
     result = await _open_link(hass, TYPE_SERIAL)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_FAMILY: FAMILY_10IOAXX, CONF_DEVICE: "/dev/ttyAMA0"},
+        {CONF_DEVICE: "/dev/ttyAMA0"},
     )
 
     assert result["errors"] == {"base": "port_used_by_yaml_hub"}
@@ -440,7 +483,6 @@ async def test_a_failed_check_keeps_what_the_user_typed(
     }
     assert suggested[CONF_UNIT_ID] == 9
     assert suggested[CONF_HOST] == submitted[CONF_HOST]
-    assert suggested[CONF_FAMILY] == FAMILY_10IOAXX
 
 
 async def test_adding_the_same_module_twice_aborts(
@@ -545,6 +587,6 @@ def test_every_family_has_a_label(name: str) -> None:
     assert all(labels.values()), f"{name}: an empty family label"
 
 
-def test_the_registry_has_a_menu_entry_per_transport() -> None:
-    """The menu comes from the registry, so a transport cannot be forgotten."""
+def test_the_registry_offers_one_connection_per_transport() -> None:
+    """The type select comes from the registry, so a transport cannot be forgotten."""
     assert list(TRANSPORTS) == [TYPE_SERIAL, TYPE_TCP]

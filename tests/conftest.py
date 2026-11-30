@@ -43,19 +43,19 @@ def read_product_id() -> Generator[AsyncMock]:
 
 @pytest.fixture
 def tcp_form() -> dict[str, Any]:
-    """What the user submits on the network step: family, gateway and address."""
-    return {
-        CONF_FAMILY: FAMILY_10IOAXX,
-        CONF_HOST: "192.168.1.50",
-        CONF_PORT: 502,
-        CONF_UNIT_ID: 1,
-    }
+    """What the user submits on the network step: the gateway and the address."""
+    return {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1}
 
 
 @pytest.fixture
 def entry_data(tcp_form: dict[str, Any]) -> dict[str, Any]:
-    """Data of an entry for a 10IOA08 behind that gateway."""
-    return {CONF_TYPE: TYPE_TCP, **tcp_form, CONF_MODEL: MODEL_10IOA08}
+    """Data of an entry for a 10IOA08 of the only family behind that gateway."""
+    return {
+        CONF_TYPE: TYPE_TCP,
+        CONF_FAMILY: FAMILY_10IOAXX,
+        **tcp_form,
+        CONF_MODEL: MODEL_10IOA08,
+    }
 
 
 @pytest.fixture

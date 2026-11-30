@@ -5,4 +5,4 @@ ruff>=0.14
 mypy>=1.19
 
 # The runtime dependency, pinned exactly as the manifest pins it.
-eletechsup-modbus-library==0.2.0
+eletechsup-modbus-library==0.3.0

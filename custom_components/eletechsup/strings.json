@@ -2,16 +2,21 @@
   "config": {
     "step": {
       "user": {
-        "menu_options": {
-          "serial": "Serial port",
-          "tcp": "Network"
+        "title": "Add an Eletechsup module",
+        "description": "Pick the product family and how the module is connected.",
+        "data": {
+          "family": "Device family",
+          "type": "Connection"
+        },
+        "data_description": {
+          "family": "Product line of the module. The family decides the supported models, the baud rates and what the product ID is matched against.",
+          "type": "A serial port for a module wired to this Home Assistant, the network for a module behind a Modbus TCP gateway."
         }
       },
       "serial": {
         "title": "Connect over a serial port",
-        "description": "The module answers on one bus address. Say which family it belongs to and how it is wired.",
+        "description": "The module answers on one bus address. Pick the port and the bus settings.",
         "data": {
-          "family": "Device family",
           "device": "Serial port",
           "baudrate": "Baud rate",
           "parity": "Parity",
@@ -19,9 +24,8 @@
           "unit_id": "Bus address"
         },
         "data_description": {
-          "family": "Product line of the module. The family decides which models the product ID is matched against.",
           "device": "Port the module is connected to, or a port shared over the network by a serial proxy.",
-          "baudrate": "Must match the bus speed of the module; the factory setting is 9600.",
+          "baudrate": "One of the rates the family supports; the factory setting is 9600.",
           "parity": "Must match the module; the factory setting is none.",
           "stopbits": "Must match the module; the factory setting is one.",
           "unit_id": "Address set by the switches on the module, 1 to 63."
@@ -29,15 +33,13 @@
       },
       "tcp": {
         "title": "Connect over the network",
-        "description": "The module answers on one bus address behind a Modbus TCP gateway. Say which family it belongs to.",
+        "description": "The module answers on one bus address behind a Modbus TCP gateway.",
         "data": {
-          "family": "Device family",
           "host": "Host",
           "port": "Port",
           "unit_id": "Bus address"
         },
         "data_description": {
-          "family": "Product line of the module. The family decides which models the product ID is matched against.",
           "host": "Host name or IP address of the gateway.",
           "port": "Modbus TCP port; 502 unless the gateway says otherwise.",
           "unit_id": "Address of the module on the bus behind the gateway, 1 to 63."
@@ -71,7 +73,7 @@
           "device": "Port the module is connected to, or a port shared over the network by a serial proxy.",
           "host": "Host name or IP address of the gateway.",
           "port": "Modbus TCP port; 502 unless the gateway says otherwise.",
-          "baudrate": "Must match the bus speed of the module.",
+          "baudrate": "One of the rates the family supports.",
           "parity": "Must match the module.",
           "stopbits": "Must match the module.",
           "unit_id": "Address of the module on the bus."
@@ -96,6 +98,12 @@
     "family": {
       "options": {
         "10ioaxx": "10IOAXX — N inputs and N relays on RS485"
+      }
+    },
+    "type": {
+      "options": {
+        "serial": "Serial port",
+        "tcp": "Network"
       }
     }
   }

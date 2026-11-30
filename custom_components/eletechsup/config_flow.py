@@ -10,6 +10,7 @@ from eletechsup_modbus_library import (
     MAX_ADDRESS,
     MIN_ADDRESS,
     DeviceProfile,
+    baudrates_for_family,
     families,
     profile_for_product_id,
     profiles_for_family,
@@ -40,10 +41,9 @@ from .const import (
     CONF_TYPE,
     CONF_UNIT_ID,
     CONF_VARIANT,
+    DEFAULT_BAUDRATE,
     DEFAULT_UNIT_ID,
     DOMAIN,
-    MAX_BAUDRATE,
-    MIN_BAUDRATE,
     PARITY_OPTIONS,
     STOPBIT_OPTIONS,
     TYPE_SERIAL,
@@ -93,20 +93,47 @@ def _family_selector() -> SelectSelector:
     )
 
 
-def _link_fields(transport: Transport) -> dict[Any, Any]:
-    """The connection fields and the bus address, as the transport needs them."""
+def _type_selector() -> SelectSelector:
+    """Let the user say how the module is reached; the labels are translated."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=list(TRANSPORTS),
+            mode=SelectSelectorMode.DROPDOWN,
+            translation_key=CONF_TYPE,
+        )
+    )
+
+
+def _user_schema() -> Schema:
+    """The first step: the family and the way to reach the module."""
+    return Schema(
+        {
+            probatio.Required(CONF_FAMILY): _family_selector(),
+            probatio.Required(CONF_TYPE): _type_selector(),
+        }
+    )
+
+
+def _link_fields(transport: Transport, family: str) -> dict[Any, Any]:
+    """The connection fields of a transport and the bus address.
+
+    The family is needed for the baud rate list: the supported rates are a family
+    fact, and the flow asks for the family before this form for that reason.
+    """
     fields: dict[Any, Any] = {}
     if transport.key == TYPE_SERIAL:
         fields[probatio.Required(CONF_DEVICE)] = SerialPortSelector()
-        fields[probatio.Required(CONF_BAUDRATE, default=transport.defaults[CONF_BAUDRATE])] = (
-            _number(MIN_BAUDRATE, MAX_BAUDRATE)
+        # The front end sends a selector both as the option string and as a
+        # number, and probatio validates defaults like any other value, so the
+        # string first.
+        fields[probatio.Required(CONF_BAUDRATE, default=str(DEFAULT_BAUDRATE))] = probatio.All(
+            probatio.Coerce(str),
+            _select([str(rate) for rate in baudrates_for_family(family)]),
+            probatio.Coerce(int),
         )
         fields[probatio.Required(CONF_PARITY, default=transport.defaults[CONF_PARITY])] = _select(
             list(PARITY_OPTIONS)
         )
-        # The front end sends this selector both as the option string and as a
-        # number, and probatio validates defaults like any other value, so the
-        # string first.
         fields[probatio.Required(CONF_STOPBITS, default=str(transport.defaults[CONF_STOPBITS]))] = (
             probatio.All(
                 probatio.Coerce(str),
@@ -125,16 +152,14 @@ def _link_fields(transport: Transport) -> dict[Any, Any]:
     return fields
 
 
-def _link_schema(transport: Transport) -> Schema:
-    """The form that collects the family and the link to the module."""
-    fields: dict[Any, Any] = {probatio.Required(CONF_FAMILY): _family_selector()}
-    fields.update(_link_fields(transport))
-    return Schema(fields)
+def _link_schema(transport: Transport, family: str) -> Schema:
+    """The form that collects the link to the module."""
+    return Schema(_link_fields(transport, family))
 
 
-def _reconfigure_schema(transport: Transport) -> Schema:
+def _reconfigure_schema(transport: Transport, family: str) -> Schema:
     """The form that changes the link of an existing entry."""
-    return Schema(_link_fields(transport))
+    return Schema(_link_fields(transport, family))
 
 
 def _model_schema(family: str, default_model: str | None, variants: tuple[str, ...]) -> Schema:
@@ -163,23 +188,27 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Start with nothing read yet."""
         self._link: dict[str, Any] = {}
-        # The product ID read from the device; the model step runs only after it.
+        # The family and the product ID are filled by the steps before they are used.
+        self._family = ""
         self._product_id = 0
         self._proposed_profile: DeviceProfile | None = None
 
     async def async_step_user(
         self,
-        user_input: dict[str, Any] | None = None,  # noqa: ARG002
+        user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Offer the ways to reach a module."""
-        return self.async_show_menu(step_id="user", menu_options=list(TRANSPORTS))
+        """Ask for the family and the way to reach the module."""
+        if user_input is not None:
+            self._family = str(user_input[CONF_FAMILY])
+            return await self._async_step_link(TRANSPORTS[user_input[CONF_TYPE]], None)
+        return self.async_show_form(step_id="user", data_schema=_user_schema())
 
     async def async_step_serial(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Collect the serial link and the family."""
+        """Collect the serial link of the chosen family."""
         return await self._async_step_link(TRANSPORTS[TYPE_SERIAL], user_input)
 
     async def async_step_tcp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Collect the network link and the family."""
+        """Collect the network link of the chosen family."""
         return await self._async_step_link(TRANSPORTS[TYPE_TCP], user_input)
 
     async def _async_step_link(
@@ -189,7 +218,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
         if user_input is not None:
-            data = {CONF_TYPE: transport.key, **user_input}
+            data = {CONF_TYPE: transport.key, CONF_FAMILY: self._family, **user_input}
             await self.async_set_unique_id(create_unique_id(data))
             self._abort_if_unique_id_configured()
             errors, placeholders = await self._async_check(data)
@@ -197,7 +226,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._link = data
                 self._proposed_profile = profile_for_product_id(data[CONF_FAMILY], self._product_id)
                 return await self.async_step_model()
-        schema = _link_schema(transport)
+        schema = _link_schema(transport, self._family)
         return self.async_show_form(
             step_id=transport.key,
             data_schema=(
@@ -262,7 +291,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                     data={**entry.data, **data},
                     title=create_title(str(entry.data[CONF_MODEL]), data),
                 )
-        schema = _reconfigure_schema(transport)
+        schema = _reconfigure_schema(transport, str(entry.data[CONF_FAMILY]))
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
