@@ -1,7 +1,6 @@
 {
   "domain": "eletechsup",
   "name": "Eletechsup",
-  "categories": ["switch"],
   "codeowners": ["@sergeyastakhov"],
   "config_flow": true,
   "connectivity": ["modbus"],

@@ -9,8 +9,9 @@
 - [x] 1.2 `manifest.json`: `domain`, `name`, `codeowners`, `config_flow`, `dependencies: ["modbus"]`,
   `connectivity: ["modbus"]`, `documentation`, `integration_type: device`, `iot_class: local_polling`,
   `issue_tracker`, `loggers` (`eletechsup_modbus_library`, `modbus_connection`, `tmodbus`),
-  `quality_scale: bronze`, `requirements: ["eletechsup-modbus-library==0.2.0"]`, `version: 0.1.0`
-  [infra]
+  `requirements: ["eletechsup-modbus-library==0.2.0"]`, `version: 0.1.0`. `quality_scale` и
+  `categories` отложены до задачи 8.3: HACS отверг `switch` как неизвестную категорию, а список
+  допустимых берётся из схемы HA целевой версии [infra]
 - [x] 1.3 `brand/`: `icon.png` 256×256 и `logo.png` из логотипа производителя, без брендов Home
   Assistant. Собраны из присланного файла: белый фон переведён в прозрачность, эмблема обрезана в
   квадрат для иконок [infra]
