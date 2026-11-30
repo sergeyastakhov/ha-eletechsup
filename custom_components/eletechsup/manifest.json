@@ -1,0 +1,16 @@
+{
+  "domain": "eletechsup",
+  "name": "Eletechsup",
+  "categories": ["switch"],
+  "codeowners": ["@sergeyastakhov"],
+  "config_flow": true,
+  "connectivity": ["modbus"],
+  "dependencies": ["modbus"],
+  "documentation": "https://github.com/sergeyastakhov/ha-eletechsup#readme",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/sergeyastakhov/ha-eletechsup/issues",
+  "loggers": ["eletechsup", "modbus_connection", "tmodbus"],
+  "requirements": ["eletechsup-modbus-library==0.2.0"],
+  "version": "0.1.0"
+}

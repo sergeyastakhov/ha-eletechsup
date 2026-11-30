@@ -1,0 +1,8 @@
+# Test stack of the target Home Assistant version.
+# The plugin pins homeassistant itself, so these lines define the whole environment.
+pytest-homeassistant-custom-component==0.13.375
+ruff>=0.14
+mypy>=1.19
+
+# The runtime dependency, pinned exactly as the manifest pins it.
+eletechsup-modbus-library==0.2.0
