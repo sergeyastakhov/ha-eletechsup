@@ -260,6 +260,9 @@ async def test_the_product_id_is_read_from_the_identification_register(
         yield unit
 
     with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
-        assert await async_read_product_id(hass, {**network(), CONF_FAMILY: FAMILY_10IOAXX}) == 1008
+        assert (
+            await async_read_product_id(hass, {**network(), CONF_FAMILY: FAMILY_10IOAXX.key})
+            == 1008
+        )
 
     assert seen["unit_id"] == 3

@@ -52,7 +52,7 @@ def entry_data(tcp_form: dict[str, Any]) -> dict[str, Any]:
     """Data of an entry for a 10IOA08 of the only family behind that gateway."""
     return {
         CONF_TYPE: TYPE_TCP,
-        CONF_FAMILY: FAMILY_10IOAXX,
+        CONF_FAMILY: FAMILY_10IOAXX.key,
         **tcp_form,
         CONF_MODEL: MODEL_10IOA08,
     }

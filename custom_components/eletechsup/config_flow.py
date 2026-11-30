@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 import probatio
 from eletechsup_modbus_library import (
-    MAX_ADDRESS,
-    MIN_ADDRESS,
+    DeviceFamily,
     DeviceProfile,
-    baudrates_for_family,
     families,
+    family_for,
     profile_for_product_id,
     profiles_for_family,
     require_profile,
@@ -114,11 +113,12 @@ def _user_schema() -> Schema:
     )
 
 
-def _link_fields(transport: Transport, family: str) -> dict[Any, Any]:
+def _link_fields(transport: Transport, family: DeviceFamily) -> dict[Any, Any]:
     """The connection fields of a transport and the bus address.
 
-    The family is needed for the baud rate list: the supported rates are a family
-    fact, and the flow asks for the family before this form for that reason.
+    The family is needed for the baud rate list and the address bounds: both are
+    family facts, and the flow asks for the family before this form for that
+    reason.
     """
     fields: dict[Any, Any] = {}
     if transport.key == TYPE_SERIAL:
@@ -128,7 +128,7 @@ def _link_fields(transport: Transport, family: str) -> dict[Any, Any]:
         # string first.
         fields[probatio.Required(CONF_BAUDRATE, default=str(DEFAULT_BAUDRATE))] = probatio.All(
             probatio.Coerce(str),
-            _select([str(rate) for rate in baudrates_for_family(family)]),
+            _select([str(rate) for rate in family.baudrates]),
             probatio.Coerce(int),
         )
         fields[probatio.Required(CONF_PARITY, default=transport.defaults[CONF_PARITY])] = _select(
@@ -147,19 +147,19 @@ def _link_fields(transport: Transport, family: str) -> dict[Any, Any]:
             1, 65535
         )
     fields[probatio.Required(CONF_UNIT_ID, default=DEFAULT_UNIT_ID)] = _number(
-        MIN_ADDRESS, MAX_ADDRESS
+        family.min_address, family.max_address
     )
     return fields
 
 
 def _link_schema(transport: Transport, family: str) -> Schema:
     """The form that collects the link to the module."""
-    return Schema(_link_fields(transport, family))
+    return Schema(_link_fields(transport, family_for(family)))
 
 
 def _reconfigure_schema(transport: Transport, family: str) -> Schema:
     """The form that changes the link of an existing entry."""
-    return Schema(_link_fields(transport, family))
+    return Schema(_link_fields(transport, family_for(family)))
 
 
 def _model_schema(family: str, default_model: str | None, variants: tuple[str, ...]) -> Schema:

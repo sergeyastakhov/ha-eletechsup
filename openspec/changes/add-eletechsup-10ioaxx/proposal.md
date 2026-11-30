@@ -76,7 +76,7 @@ WiFi. Поддержка будет появляться постепенно, �
 
 ## Impact
 
-- Новый репозиторий `ha-eletechsup`; зависимость `eletechsup-modbus-library==0.2.0` в
+- Новый репозиторий `ha-eletechsup`; зависимость `eletechsup-modbus-library==0.3.0` в
   `manifest.json`, `dependencies: ["modbus"]`, `connectivity: ["modbus"]`.
 - Минимальная поддерживаемая версия Home Assistant — 2026.10.4. Ровно эту версию ставит
   `pytest-homeassistant-custom-component==0.13.375`, закреплённый в `requirements_test.txt`, поэтому

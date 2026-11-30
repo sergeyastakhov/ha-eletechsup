@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
+    DeviceFamily,
     DeviceProfile,
     MaskRegistersLayout,
-    baudrates_for_family,
     families,
     profiles_for_family,
 )
@@ -80,7 +80,7 @@ async def _open_link(hass: HomeAssistant, step: str) -> dict[str, Any]:
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_TYPE: step}
+        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX.key, CONF_TYPE: step}
     )
 
 
@@ -98,7 +98,6 @@ def _profile(model: str, product_id: int, variants: tuple[str, ...] = ()) -> Dev
         family=FAMILY_10IOAXX,
         model=model,
         name=f"{model} test profile",
-        layout=MaskRegistersLayout,
         digital_inputs=4,
         digital_outputs=4,
         product_ids=(product_id,),
@@ -131,7 +130,7 @@ async def test_the_first_step_without_a_family_is_rejected(hass: HomeAssistant) 
         await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TYPE: TYPE_TCP})
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX, CONF_TYPE: TYPE_TCP}
+        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX.key, CONF_TYPE: TYPE_TCP}
     )
     assert result["step_id"] == TYPE_TCP
 
@@ -148,7 +147,7 @@ async def test_the_model_step_follows_a_successful_read(
     assert result["description_placeholders"] == {"product_id": "1008"}
     assert _default(result["data_schema"], CONF_MODEL) == MODEL_10IOA08
     assert _options(result["data_schema"], CONF_MODEL) == [
-        profile.model for profile in profiles_for_family(FAMILY_10IOAXX)
+        profile.model for profile in profiles_for_family(FAMILY_10IOAXX.key)
     ]
     read_product_id.assert_awaited_once()
 
@@ -167,7 +166,7 @@ async def test_the_entry_is_created_from_the_link_and_the_model(
     assert result["title"] == "10IOA08 (192.168.1.50:502 #1)"
     assert result["data"] == {
         CONF_TYPE: TYPE_TCP,
-        CONF_FAMILY: FAMILY_10IOAXX,
+        CONF_FAMILY: FAMILY_10IOAXX.key,
         CONF_HOST: "192.168.1.50",
         CONF_PORT: 502,
         CONF_UNIT_ID: 1,
@@ -202,9 +201,7 @@ async def test_the_baud_rate_is_a_choice_from_the_family(hass: HomeAssistant) ->
     result = await _open_link(hass, TYPE_SERIAL)
     schema = result["data_schema"]
 
-    assert _options(schema, CONF_BAUDRATE) == [
-        str(rate) for rate in baudrates_for_family(FAMILY_10IOAXX)
-    ]
+    assert _options(schema, CONF_BAUDRATE) == [str(rate) for rate in FAMILY_10IOAXX.baudrates]
     assert _default(schema, CONF_BAUDRATE) == "9600"
 
 
@@ -216,6 +213,39 @@ async def test_a_baud_rate_outside_the_family_is_rejected(hass: HomeAssistant) -
         await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_DEVICE: "/dev/ttyUSB0", CONF_BAUDRATE: "9601"}
         )
+
+
+@pytest.mark.parametrize("unit_id", [0, 64])
+async def test_an_address_outside_the_family_range_is_rejected(
+    hass: HomeAssistant, unit_id: int
+) -> None:
+    """The family's range, not a fixed limit, bounds the address field."""
+    result = await _open_link(hass, TYPE_TCP)
+
+    with pytest.raises(data_entry_flow.InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_HOST: "192.168.1.50", CONF_UNIT_ID: unit_id}
+        )
+
+
+async def test_a_wider_family_range_is_accepted(
+    hass: HomeAssistant, tcp_form: dict[str, Any]
+) -> None:
+    """A family with a wider range accepts an address the built-in one refuses."""
+    wide = DeviceFamily(
+        key=FAMILY_10IOAXX.key,
+        name="10IOAXX",
+        layout=MaskRegistersLayout,
+        min_address=1,
+        max_address=247,
+    )
+    with patch(f"{FLOW}.family_for", return_value=wide):
+        result = await _open_link(hass, TYPE_TCP)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**tcp_form, CONF_UNIT_ID: 200}
+        )
+
+    assert result["step_id"] == "model"
 
 
 @pytest.mark.parametrize(
@@ -518,7 +548,7 @@ async def test_reconfigure_changes_the_address_and_keeps_the_rest(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert mock_entry.data[CONF_UNIT_ID] == 5
-    assert mock_entry.data[CONF_FAMILY] == FAMILY_10IOAXX
+    assert mock_entry.data[CONF_FAMILY] == FAMILY_10IOAXX.key
     assert mock_entry.data[CONF_MODEL] == MODEL_10IOA08
     assert mock_entry.unique_id == "tcp:192.168.1.51:502#5"
     assert mock_entry.title == "10IOA08 (192.168.1.51:502 #5)"
