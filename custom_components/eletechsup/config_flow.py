@@ -184,6 +184,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
     """Collect the link and the family, then confirm the model read from the device."""
 
     VERSION = 1
+    MINOR_VERSION = 1
 
     def __init__(self) -> None:
         """Start with nothing read yet."""

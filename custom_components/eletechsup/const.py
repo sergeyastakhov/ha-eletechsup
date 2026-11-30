@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from homeassistant.const import Platform
 
 DOMAIN: Final = "eletechsup"
 NAME: Final = "Eletechsup"
@@ -34,5 +37,19 @@ STOPBIT_OPTIONS: Final = (1, 2)
 MIN_BAUDRATE: Final = 1200
 MAX_BAUDRATE: Final = 115200
 
+#: A relay can switch from an input, so the state is read often enough to see it.
+SCAN_INTERVAL: Final = 5
+
+#: Settings are changed from outside too, but reading them at the state rate would
+#: double the traffic for values that change once in a device's life.
+SETTINGS_EVERY: Final = 12
+
+#: A single lost frame on an RS485 bus in a cabinet is ordinary; a run of them is an
+#: outage, and the entities stay available with the last state until then.
+MAX_CONSECUTIVE_FAILURES: Final = 3
+
+#: Repair raised when the unsolicited input reports keep the state misses coming.
+ISSUE_AUTO_REPORT_ENABLED: Final = "auto_report_enabled"
+
 #: Platforms the integration sets up. Filled in as each platform lands.
-PLATFORMS: Final[tuple[str, ...]] = ()
+PLATFORMS: Final[list[Platform]] = []

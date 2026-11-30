@@ -24,12 +24,13 @@ def test_constants_are_stable() -> None:
     assert DOMAIN == "eletechsup"
     assert NAME == "Eletechsup"
     assert MANUFACTURER == "Eletechsup"
-    assert isinstance(PLATFORMS, tuple)
+    assert isinstance(PLATFORMS, list)
 
 
 def test_config_flow_is_declared() -> None:
     """The flow exists so the manifest may declare ``config_flow: true``."""
     assert EletechsupConfigFlow.VERSION == 1
+    assert EletechsupConfigFlow.MINOR_VERSION == 1
 
 
 def test_manifest_requirement_matches_the_library() -> None:

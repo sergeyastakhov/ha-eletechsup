@@ -2,16 +2,97 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
+
+from eletechsup_modbus_library import EletechsupDevice, profile_for_model_in_family
+from homeassistant.components.modbus import async_get_unit
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
+
+from .const import (
+    CONF_FAMILY,
+    CONF_MODEL,
+    CONF_UNIT_ID,
+    CONF_VARIANT,
+    DOMAIN,
+    PLATFORMS,
+)
+from .coordinator import EletechsupCoordinator
+from .helpers import create_link_label, create_modbus_params
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.typing import ConfigType
 
+_LOGGER = logging.getLogger(__name__)
+
+type EletechsupConfigEntry = ConfigEntry[EletechsupCoordinator]
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
     """Set up the integration.
 
-    Devices are configured through the UI, so there is nothing to do here yet.
+    Devices are configured through the UI, so there is nothing to do here.
     """
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:
+    """Set up one module from a config entry.
+
+    The connection belongs to the ``modbus`` integration: this integration asks for
+    this unit and never opens a link of its own.
+    """
+    profile = profile_for_model_in_family(str(entry.data[CONF_FAMILY]), str(entry.data[CONF_MODEL]))
+    if profile is None:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_model",
+            translation_placeholders={"model": str(entry.data[CONF_MODEL])},
+        )
+    try:
+        unit = async_get_unit(
+            hass,
+            entry,
+            create_modbus_params(entry.data),
+            entry.data[CONF_UNIT_ID],
+        )
+    except HomeAssistantError as err:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="connection_conflict",
+            translation_placeholders={"link": create_link_label(entry.data)},
+        ) from err
+    device = EletechsupDevice(unit, profile, variant=entry.data.get(CONF_VARIANT))
+    coordinator = EletechsupCoordinator(hass, entry, device)
+
+    await coordinator.async_config_entry_first_refresh()
+
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:
+    """Unload the platforms. The shared connection is not ours to close."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    entry.runtime_data.async_clear_repairs()
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:  # noqa: ARG001
+    """Migrate an entry to the current schema version.
+
+    The first release has one schema version, so there is nothing to convert yet;
+    the handler exists so the next schema change adds a step instead of inventing
+    the mechanism.
+    """
+    _LOGGER.debug(
+        "migrating %s from version %s.%s",
+        entry.entry_id,
+        entry.version,
+        entry.minor_version,
+    )
     return True
