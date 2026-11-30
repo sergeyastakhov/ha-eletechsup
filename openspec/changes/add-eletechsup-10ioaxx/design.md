@@ -97,6 +97,11 @@ custom_components/eletechsup/
 Сделать вид, что сверка всегда возможна, — значит либо заблокировать первый же живой модуль, либо
 пропустить неверно выбранную модель молча.
 
+Сверка идёт через реестр библиотеки: `profile_for_product_id("10ioaxx", reported)` — числовые Product
+ID уникальны только внутри семейства (2508 и 2516 встречаются у двух семейств), поэтому поиск без
+семейства дал бы ложное совпадение. Список моделей для формы берётся из `PROFILES` фильтром по
+семейству, чтобы появление второго семейства не подмешало его модели в этот мастер.
+
 Причины отказа — по `conventions/config-flow-errors`, тексты раздельные:
 
 | Исключение | Ключ ошибки | Подстановки |
@@ -132,12 +137,12 @@ custom_components/eletechsup/
 
 ```python
 async def async_setup_entry(hass, entry) -> bool:
-    profile = profile_for(entry.data[CONF_MODEL])
+    profile = profile_for_model(entry.data[CONF_MODEL])
     if profile is None:
         raise ConfigEntryError(translation_domain=DOMAIN, translation_key="unknown_model",
                                translation_placeholders={"model": entry.data[CONF_MODEL]})
     unit = async_get_unit(hass, entry, create_modbus_params(entry.data), entry.data[CONF_UNIT_ID])
-    device = IOController(unit, profile)
+    device = EletechsupDevice(unit, profile, variant=entry.data.get(CONF_VARIANT))
     coordinator = EletechsupCoordinator(hass, entry, device)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -200,7 +205,7 @@ async def async_setup_entry(hass, entry) -> bool:
 | Период автоотчёта | `sensor` | `auto_report` | — | с | `diagnostic` | да |
 
 Нумерация каналов в именах — с единицы («Relay 1»), в коде — с нуля. Число сущностей реле и входов
-равно `profile.outputs` и `profile.inputs`.
+равно `profile.digital_outputs` и `profile.digital_inputs`.
 
 `device_class = switch` у реле выбран осознанно: это не розетка (`outlet`), а произвольная нагрузка —
 свет, насос, замок. У входов класса нет: сухой контакт не сообщает, что именно он коммутирует, и
@@ -221,9 +226,9 @@ async def async_setup_entry(hass, entry) -> bool:
 ## 9. Запись реле
 
 ```python
-async def async_set_output(self, channel: int, *, on: bool) -> None:
+async def async_set_digital_output(self, channel: int, *, on: bool) -> None:
     try:
-        await self.device.async_set_output(channel, on=on)
+        await self.device.async_set_digital_output(channel, on=on)
     except ModbusExceptionError as err:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="device_rejected") from err
     except ModbusError as err:
@@ -241,6 +246,19 @@ async def async_set_output(self, channel: int, *, on: bool) -> None:
 Ошибки: отказ устройства и отсутствие связи различаются текстами (`device_rejected`, `no_answer`), оба
 — `HomeAssistantError` с переводами.
 
+Собственные исключения библиотеки переводятся отдельно, чтобы пользователь видел причину, а не
+«что-то пошло не так»:
+
+| Исключение библиотеки | Ключ перевода | Когда возникает |
+|---|---|---|
+| `ValueNotStoredError` | `not_stored` | устройство приняло запись, но читает другое значение |
+| `UnsupportedValueError` | `unsupported_value` | значение вне набора семейства; в подстановках — список поддерживаемых |
+| `UnsupportedOperationError` | `not_supported` | у модели нет регистра или блока, который нужен операции (будущие семейства) |
+| `ChannelOutOfRangeError` | `invalid_channel` | номер канала вне профиля; это ошибка кода интеграции, а не пользователя |
+| `ModbusExceptionError` | `device_rejected` | устройство ответило исключением Modbus |
+| прочие `ModbusError` | `no_answer` | нет связи или таймаут |
+| прочие `EletechsupError` | `library_error` | непредусмотренный отказ библиотеки |
+
 ## 10. Режим связи входов и выходов
 
 `select` с шестью вариантами: «не связаны», «самоблокировка» (заводской), «блокировка»,
@@ -256,8 +274,10 @@ async def async_set_output(self, channel: int, *, on: bool) -> None:
 производителя написано «self-locking (default)», и на другом экземпляре действительно наблюдалось 1,
 поэтому сущность показывает прочитанное, а документация не обещает конкретного умолчания.
 
-Запись подтверждается чтением (в библиотеке); после успеха кеш настроек обновляется, сущность
-показывает записанное. Неизвестный код режима (не 0…5) показывается как неизвестное состояние, а не
+Запись подтверждается чтением (в библиотеке): после записи она читает блок настроек целиком, поэтому
+снимок остаётся согласованным, а не только записанное поле. Расхождение даёт `ValueNotStoredError`
+(«не сохранено»), а неудачное чтение — ошибку транспорта; интеграция переводит их разными ключами.
+После успеха кеш настроек обновляется, сущность показывает записанное. Неизвестный код режима (не 0…5) показывается как неизвестное состояние, а не
 как ошибка: значение могло появиться от другой прошивки, и опрос из-за него падать не должен.
 
 Что режимы делают по живой проверке (`docs/10ioaxx/DEVICE-FACTS.md`, раздел 4): «не связаны» — реле не
@@ -279,7 +299,8 @@ async def async_set_output(self, channel: int, *, on: bool) -> None:
 
 `diagnostics.py` отдаёт: данные записи с вырезанным путём к порту, модель и её профиль, маски
 состояния, значения регистров настроек, сырой дамп обоих блоков, тип последней ошибки обмена, версии
-интеграции и библиотеки. Если устройство молчит, файл всё равно формируется: остаются параметры
+интеграции и библиотеки. Дамп берётся из `device.async_read_raw()`: библиотека читает регистры
+напрямую и возвращает `{space: {address: value}}`, не меняя значения, которые показывают сущности. Если устройство молчит, файл всё равно формируется: остаются параметры
 связи, последняя ошибка и пометка, что данные получить не удалось.
 
 Ремонты:
@@ -354,6 +375,9 @@ async def async_set_output(self, channel: int, *, on: bool) -> None:
 | адрес на шине | только если `profile.address_writable` | прочитанный с устройства |
 
 Модели 10IOAXX адрес не записывают — профиль объявляет `address_writable = False`, и поля в форме нет.
+Точно так же из профиля берётся признак «скорость и чётность действуют после перезапуска»
+(`bus_settings_need_power_cycle`): текст предупреждения не должен обещать немедленное действие
+там, где его нет.
 Это не «недоделка»: живая проверка показала, что запись в `0x00FD` принимается эхом и не меняется, а
 показывать поле, которое заведомо не работает, хуже, чем не показывать его вовсе.
 
@@ -378,8 +402,8 @@ async def async_set_output(self, channel: int, *, on: bool) -> None:
 смотреть на результат хочется сразу в интерфейсе. Пределы взяты из живой проверки (0…255 мс, примерно
 1 мс на единицу), а не из документа, который говорит про 0…25 и шаг 40 мс. Сущность выключена по
 умолчанию: во-первых, она нужна единицам, во-вторых, на части модулей этот регистр только для чтения —
-запись возвращается с нулём, библиотека сообщает «не сохранено», и пользователь видит честную ошибку,
-а не тихо ничего.
+запись возвращается с нулём, библиотека сообщает «не сохранено» (а если чтение не удалось вовсе —
+ошибку связи), и пользователь видит честную ошибку, а не тихо ничего.
 
 ## 16. Что остаётся за пределами изменения
 
