@@ -20,6 +20,9 @@
   репозитория [infra]
 - [x] 1.5 `scripts/check_translations.py` — сверка `strings.json` с `translations/{en,ru}.json`,
   включая отсутствующие и лишние ключи [infra]
+- [ ] 1.6 README: раздел «Разработка» с матрицей платформ — какие тесты идут локально (без
+  фикстур Home Assistant), какие только в CI, и точные команды запуска
+  (`conventions/test-platform-matrix`) [infra]
 
 ## 2. Мастер настройки
 
