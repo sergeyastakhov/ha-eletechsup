@@ -9,7 +9,7 @@ and downloads a diagnostics file when something goes wrong. It never opens the p
 connection belongs to Home Assistant's own [Modbus](https://www.home-assistant.io/integrations/modbus/)
 integration, so several modules on one line share a single connection.
 
-**Status: 0.1.1.** The first release covers the **10IOAXX** family. Other families the protocol library
+**Status: 0.1.2.** The first release covers the **10IOAXX** family. Other families the protocol library
 already documents are added by the changes that bring their profiles.
 
 ## Supported devices

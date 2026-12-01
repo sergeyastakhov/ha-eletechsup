@@ -126,7 +126,10 @@ def _user_schema() -> Schema:
     """The first step: the family and the way to reach the module."""
     return Schema(
         {
-            probatio.Required(CONF_FAMILY): probatio.All(
+            # The front end preselects the first option of a dropdown, so the
+            # field starts with an explicit empty value instead: not a family,
+            # rejected by the schema, and blocked by the form before it submits.
+            probatio.Required(CONF_FAMILY, default=""): probatio.All(
                 _family_selector(), probatio.In(list(families()))
             ),
             probatio.Required(CONF_TYPE): _type_selector(),
