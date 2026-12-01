@@ -100,6 +100,19 @@
         "name": "Вход {channel}"
       }
     },
+    "select": {
+      "relation": {
+        "name": "Связь входов и выходов",
+        "state": {
+          "unrelated": "Не связаны",
+          "self_locking": "Самоблокировка",
+          "interlocking": "Блокировка",
+          "momentary": "Кратковременное включение",
+          "interlocking_pair": "Блокировка по двум каналам",
+          "output_follows_input": "Выход повторяет вход"
+        }
+      }
+    },
     "switch": {
       "relay": {
         "name": "Реле {channel}"
@@ -117,13 +130,16 @@
       "message": "Канала {channel} у этой модели нет."
     },
     "device_rejected": {
-      "message": "Модуль отклонил команду для канала {channel}."
+      "message": "Модуль отклонил команду."
     },
     "no_answer": {
-      "message": "Модуль не ответил при переключении канала {channel}."
+      "message": "Модуль не ответил."
+    },
+    "not_stored": {
+      "message": "Модуль сохранил другое значение: сообщает {stored} вместо {requested}."
     },
     "library_error": {
-      "message": "Библиотека устройства отказала при переключении канала {channel}."
+      "message": "Библиотека устройства отказала при обращении к модулю."
     }
   },
   "selector": {

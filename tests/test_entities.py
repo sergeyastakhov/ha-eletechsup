@@ -230,7 +230,6 @@ async def test_a_library_failure_is_reported(
         await _switch(hass, relay, "turn_on")
 
     assert error.value.translation_key == "library_error"
-    assert error.value.translation_placeholders == {"channel": "1"}
 
 
 async def test_a_channel_outside_the_profile_is_a_library_error(

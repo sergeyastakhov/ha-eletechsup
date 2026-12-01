@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
     EletechsupError,
+    RelationMode,
+    ValueNotStoredError,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -125,19 +127,46 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             ) from err
         except ModbusExceptionError as err:
             raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="device_rejected",
-                translation_placeholders={"channel": str(channel + 1)},
+                translation_domain=DOMAIN, translation_key="device_rejected"
             ) from err
         except ModbusError as err:
             raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="no_answer",
-                translation_placeholders={"channel": str(channel + 1)},
+                translation_domain=DOMAIN, translation_key="no_answer"
             ) from err
         except EletechsupError as err:
             raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="library_error",
-                translation_placeholders={"channel": str(channel + 1)},
+                translation_domain=DOMAIN, translation_key="library_error"
             ) from err
+
+    async def async_set_relation(self, mode: RelationMode) -> None:
+        """Write the input-output relation and let the listeners see the new settings.
+
+        The library reads the settings block back after the write, so a module
+        that keeps its previous mode is reported with both values instead of
+        showing a mode that is not there. The refusal and the silent module stay
+        different messages, as they need different fixes from the user.
+        """
+        try:
+            await self.device.async_set_relation(mode)
+        except ValueNotStoredError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="not_stored",
+                translation_placeholders={
+                    "requested": str(err.requested),
+                    "stored": "unknown" if err.stored is None else str(err.stored),
+                },
+            ) from err
+        except ModbusExceptionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="device_rejected"
+            ) from err
+        except ModbusError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="no_answer"
+            ) from err
+        except EletechsupError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="library_error"
+            ) from err
+        self.async_set_updated_data(None)

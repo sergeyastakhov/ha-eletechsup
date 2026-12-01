@@ -100,6 +100,19 @@
         "name": "Input {channel}"
       }
     },
+    "select": {
+      "relation": {
+        "name": "Input-output relation",
+        "state": {
+          "unrelated": "Not related",
+          "self_locking": "Self-locking",
+          "interlocking": "Interlocking",
+          "momentary": "Momentary",
+          "interlocking_pair": "Interlocking in pairs",
+          "output_follows_input": "Output follows input"
+        }
+      }
+    },
     "switch": {
       "relay": {
         "name": "Relay {channel}"
@@ -117,13 +130,16 @@
       "message": "Channel {channel} is outside this model."
     },
     "device_rejected": {
-      "message": "The module rejected the command for channel {channel}."
+      "message": "The module rejected the command."
     },
     "no_answer": {
-      "message": "The module did not answer while switching channel {channel}."
+      "message": "The module did not answer."
+    },
+    "not_stored": {
+      "message": "The module kept a different value: it reports {stored} instead of {requested}."
     },
     "library_error": {
-      "message": "The device library failed while switching channel {channel}."
+      "message": "The device library failed while talking to the module."
     }
   },
   "selector": {

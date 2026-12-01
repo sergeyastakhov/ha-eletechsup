@@ -5,6 +5,11 @@
         "default": "mdi:electric-switch-closed"
       }
     },
+    "select": {
+      "relation": {
+        "default": "mdi:link-variant"
+      }
+    },
     "switch": {
       "relay": {
         "default": "mdi:electric-switch"

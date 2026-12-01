@@ -51,4 +51,8 @@ MAX_CONSECUTIVE_FAILURES: Final = 3
 ISSUE_AUTO_REPORT_ENABLED: Final = "auto_report_enabled"
 
 #: Platforms the integration sets up. Filled in as each platform lands.
-PLATFORMS: Final[list[Platform]] = [Platform.BINARY_SENSOR, Platform.SWITCH]
+PLATFORMS: Final[list[Platform]] = [
+    Platform.BINARY_SENSOR,
+    Platform.SELECT,
+    Platform.SWITCH,
+]
