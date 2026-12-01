@@ -100,6 +100,11 @@
         "name": "Input {channel}"
       }
     },
+    "number": {
+      "return_time": {
+        "name": "Answer delay"
+      }
+    },
     "select": {
       "relation": {
         "name": "Input-output relation",
@@ -140,6 +145,46 @@
     },
     "library_error": {
       "message": "The device library failed while talking to the module."
+    }
+  },
+  "issues": {
+    "link_settings_mismatch": {
+      "title": "{name} stores different bus settings",
+      "description": "The module stores {device_baudrate} baud and parity {device_parity}, while this entry connects with {entry_baudrate} baud and parity {entry_parity}. The stored values take effect after the module is switched off and on again, and then this entry cannot reach it: run **Reconfigure** and enter the new values. Writing the old values back before the power cycle removes this issue."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bus settings",
+        "description": "The fields show what the module reports now. Writing new values changes how the module answers after its next power cycle.",
+        "data": {
+          "baudrate": "Baud rate",
+          "parity": "Parity",
+          "unit_id": "Bus address"
+        },
+        "data_description": {
+          "baudrate": "One of the rates this family supports.",
+          "parity": "Must match the module.",
+          "unit_id": "Address of the module on the bus."
+        }
+      },
+      "confirm": {
+        "title": "Confirm the write",
+        "description": "The module starts answering on the new values only after it is switched off and on again. After that this entry stops reaching it until you enter the new values in **Reconfigure**. Until the power cycle everything keeps working as before.",
+        "data": {
+          "confirm": "I understand the module will need a power cycle"
+        }
+      }
+    },
+    "error": {
+      "cannot_write": "The settings were not written. Check the module and try again.",
+      "not_stored": "The module saved a different value. Nothing changed in this entry; check the device.",
+      "device_rejected": "The module rejected the command.",
+      "no_answer": "The module did not answer.",
+      "unsupported_value": "The module does not support this value.",
+      "invalid_channel": "The channel is outside this model.",
+      "library_error": "The device library failed while talking to the module."
     }
   },
   "selector": {

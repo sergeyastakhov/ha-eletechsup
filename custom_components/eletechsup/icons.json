@@ -5,9 +5,14 @@
         "default": "mdi:electric-switch-closed"
       }
     },
+    "number": {
+      "return_time": {
+        "default": "mdi:timer-outline"
+      }
+    },
     "select": {
       "relation": {
-        "default": "mdi:link-variant"
+        "default": "mdi:swap-horizontal"
       }
     },
     "switch": {

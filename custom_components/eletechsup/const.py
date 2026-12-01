@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
+from eletechsup_modbus_library import Parity
 from homeassistant.const import Platform
 
 DOMAIN: Final = "eletechsup"
@@ -32,6 +33,16 @@ DEFAULT_UNIT_ID: Final = 1
 PARITY_OPTIONS: Final = ("N", "E", "O")
 STOPBIT_OPTIONS: Final = (1, 2)
 
+#: Option letter -> library parity. The letters are the ones Modbus documentation uses.
+PARITY_BY_OPTION: Final[dict[str, Parity]] = {
+    "N": Parity.NONE,
+    "E": Parity.EVEN,
+    "O": Parity.ODD,
+}
+OPTION_BY_PARITY: Final[dict[Parity, str]] = {
+    parity: option for option, parity in PARITY_BY_OPTION.items()
+}
+
 #: Standard Modbus rates; the family itself accepts 1200 through 115200.
 MIN_BAUDRATE: Final = 1200
 MAX_BAUDRATE: Final = 115200
@@ -50,9 +61,16 @@ MAX_CONSECUTIVE_FAILURES: Final = 3
 #: Repair raised when the unsolicited input reports keep the state misses coming.
 ISSUE_AUTO_REPORT_ENABLED: Final = "auto_report_enabled"
 
+#: Repair raised when the settings stored on the device differ from the entry's link.
+ISSUE_LINK_SETTINGS_MISMATCH: Final = "link_settings_mismatch"
+
+#: The checkbox that turns the bus settings confirmation into a write.
+CONF_CONFIRM: Final = "confirm"
+
 #: Platforms the integration sets up. Filled in as each platform lands.
 PLATFORMS: Final[list[Platform]] = [
     Platform.BINARY_SENSOR,
+    Platform.NUMBER,
     Platform.SELECT,
     Platform.SWITCH,
 ]

@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
     EletechsupError,
+    Parity,
     RelationMode,
+    UnsupportedValueError,
     ValueNotStoredError,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -19,9 +21,14 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from modbus_connection import ModbusError, ModbusExceptionError
 
 from .const import (
+    CONF_BAUDRATE,
+    CONF_PARITY,
     DOMAIN,
     ISSUE_AUTO_REPORT_ENABLED,
+    ISSUE_LINK_SETTINGS_MISMATCH,
     MAX_CONSECUTIVE_FAILURES,
+    OPTION_BY_PARITY,
+    PARITY_BY_OPTION,
     SCAN_INTERVAL,
     SETTINGS_EVERY,
 )
@@ -31,6 +38,38 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _write_error(err: Exception) -> HomeAssistantError:
+    """Translate a failed write into an error the user can act on.
+
+    The library knows why the write failed; the user needs the cause in their own
+    language, and a refusal must not look like a lost link.
+    """
+    placeholders: dict[str, str] | None = None
+    if isinstance(err, ValueNotStoredError):
+        key = "not_stored"
+        placeholders = {
+            "requested": str(err.requested),
+            "stored": "unknown" if err.stored is None else str(err.stored),
+        }
+    elif isinstance(err, UnsupportedValueError):
+        key = "unsupported_value"
+        placeholders = {"supported": ", ".join(str(item) for item in err.supported)}
+    elif isinstance(err, ChannelOutOfRangeError):
+        key = "invalid_channel"
+        placeholders = {"channel": str(err.channel + 1)}
+    elif isinstance(err, ModbusExceptionError):
+        key = "device_rejected"
+    elif isinstance(err, ModbusError):
+        key = "no_answer"
+    else:
+        key = "library_error"
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key=key,
+        translation_placeholders=placeholders,
+    )
 
 
 class EletechsupCoordinator(DataUpdateCoordinator[None]):
@@ -93,6 +132,8 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             await self.device.async_update_settings()
         except ModbusError as err:
             _LOGGER.debug("%s: could not read settings: %s", self.name, err)
+            return
+        self._async_check_link_mismatch()
 
     def _log_unavailable(self) -> None:
         """Say the module is gone once, not on every failed poll."""
@@ -104,69 +145,106 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             )
             self._unavailable_logged = True
 
+    @property
+    def _mismatch_issue_id(self) -> str:
+        """One repair per entry: two modules must not overwrite each other's."""
+        return f"{ISSUE_LINK_SETTINGS_MISMATCH}_{self.config_entry.entry_id}"
+
+    @callback
+    def _async_check_link_mismatch(self) -> None:
+        """Keep the repair in step with what the device stores, not with the write.
+
+        Comparing instead of raising the repair at write time makes it disappear
+        by itself when the values are written back before the power cycle, and
+        keeps it when the module stops answering after the cycle.
+        """
+        baudrate = self.device.baudrate
+        parity = self.device.parity
+        entry = self.config_entry
+        entry_baudrate = entry.data.get(CONF_BAUDRATE)
+        entry_parity = PARITY_BY_OPTION.get(str(entry.data.get(CONF_PARITY)))
+        if baudrate is None or parity is None or entry_baudrate is None or entry_parity is None:
+            # A gateway entry has no serial link of its own, so there is nothing to
+            # compare the module's own settings with.
+            return
+        if baudrate == entry_baudrate and parity is entry_parity:
+            ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._mismatch_issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_LINK_SETTINGS_MISMATCH,
+            translation_placeholders={
+                "name": entry.title,
+                "device_baudrate": str(baudrate),
+                "device_parity": OPTION_BY_PARITY[parity],
+                "entry_baudrate": str(entry_baudrate),
+                "entry_parity": str(entry.data[CONF_PARITY]),
+            },
+        )
+
     @callback
     def async_clear_repairs(self) -> None:
         """Drop the repair issues this entry raised, on unload."""
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_AUTO_REPORT_ENABLED)
+        ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
 
     async def async_set_output(self, channel: int, *, on: bool) -> None:
-        """Switch one relay and explain a failure in the user's terms.
+        """Switch one relay through the library, explaining a failure.
 
         A single-coil write needs neither a lock nor a read before it: it cannot
-        touch another channel, and the bus serialises the frames itself. The
-        library's own exceptions are translated so the user sees the cause
-        instead of a generic error.
+        touch another channel, and the bus serialises the frames itself.
         """
         try:
             await self.device.async_set_digital_output(channel, on=on)
-        except ChannelOutOfRangeError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="invalid_channel",
-                translation_placeholders={"channel": str(channel + 1)},
-            ) from err
-        except ModbusExceptionError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="device_rejected"
-            ) from err
-        except ModbusError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="no_answer"
-            ) from err
-        except EletechsupError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="library_error"
-            ) from err
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
 
     async def async_set_relation(self, mode: RelationMode) -> None:
-        """Write the input-output relation and let the listeners see the new settings.
+        """Write the input-output relation and let the listeners see it.
 
         The library reads the settings block back after the write, so a module
-        that keeps its previous mode is reported with both values instead of
-        showing a mode that is not there. The refusal and the silent module stay
-        different messages, as they need different fixes from the user.
+        that keeps its previous mode is reported instead of showing a mode that is
+        not there.
         """
         try:
             await self.device.async_set_relation(mode)
-        except ValueNotStoredError as err:
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        self.async_set_updated_data(None)
+
+    async def async_set_return_time(self, milliseconds: int) -> None:
+        """Write the answer delay, which the device confirms by a read-back."""
+        try:
+            await self.device.async_set_return_time(milliseconds)
+        except ValueError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="not_stored",
+                translation_key="invalid_step",
                 translation_placeholders={
-                    "requested": str(err.requested),
-                    "stored": "unknown" if err.stored is None else str(err.stored),
+                    "step": str(self.device.profile.family.bus_delay_step_ms),
                 },
             ) from err
-        except ModbusExceptionError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="device_rejected"
-            ) from err
-        except ModbusError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="no_answer"
-            ) from err
-        except EletechsupError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="library_error"
-            ) from err
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        self.async_set_updated_data(None)
+
+    async def async_write_link_settings(
+        self, *, baudrate: int, parity: Parity, address: int | None = None
+    ) -> None:
+        """Write the bus settings, and the address where the family allows it.
+
+        The entry keeps its own values: until the module is power cycled it answers
+        on the old ones, and reloading the entry would break a working link.
+        """
+        try:
+            await self.device.async_write_link_settings(baudrate=baudrate, parity=parity)
+            if address is not None:
+                await self.device.async_write_bus_address(address)
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        self._async_check_link_mismatch()
         self.async_set_updated_data(None)

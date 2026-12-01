@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import probatio
 from eletechsup_modbus_library import (
@@ -15,10 +15,16 @@ from eletechsup_modbus_library import (
     profiles_for_family,
     require_profile,
 )
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -33,6 +39,7 @@ from probatio import Schema
 
 from .const import (
     CONF_BAUDRATE,
+    CONF_CONFIRM,
     CONF_FAMILY,
     CONF_MODEL,
     CONF_PARITY,
@@ -41,8 +48,11 @@ from .const import (
     CONF_UNIT_ID,
     CONF_VARIANT,
     DEFAULT_BAUDRATE,
+    DEFAULT_PARITY,
     DEFAULT_UNIT_ID,
     DOMAIN,
+    OPTION_BY_PARITY,
+    PARITY_BY_OPTION,
     PARITY_OPTIONS,
     STOPBIT_OPTIONS,
     TYPE_SERIAL,
@@ -64,6 +74,10 @@ from .transports import TRANSPORTS, Transport
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from eletechsup_modbus_library import EletechsupDevice
+
+    from .coordinator import EletechsupCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -363,3 +377,113 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("serial ports present: %s", ", ".join(present_serial_ports()) or "none")
             return "port_missing", {}
         return "cannot_open_link", {}
+
+    @staticmethod
+    def async_get_options_flow(config_entry: ConfigEntry) -> EletechsupOptionsFlow:  # noqa: ARG004
+        """Offer the dialog that writes the bus settings."""
+        return EletechsupOptionsFlow()
+
+
+def _bus_settings_schema(family: DeviceFamily) -> Schema:
+    """The values that decide how the module answers on the bus."""
+    fields: dict[Any, Any] = {
+        probatio.Required(CONF_BAUDRATE): probatio.All(
+            probatio.Coerce(str),
+            _select([str(rate) for rate in family.baudrates]),
+            probatio.Coerce(int),
+        ),
+        probatio.Required(CONF_PARITY): _select(list(PARITY_OPTIONS)),
+    }
+    if family.address_writable:
+        fields[probatio.Required(CONF_UNIT_ID)] = _number(family.min_address, family.max_address)
+    return Schema(fields)
+
+
+CONFIRM_SCHEMA = Schema({probatio.Required(CONF_CONFIRM, default=False): BooleanSelector()})
+
+
+class EletechsupOptionsFlow(OptionsFlow):
+    """Change the bus settings, where the warning can be shown before the write.
+
+    The module stores the new values at once but keeps answering on the old ones
+    until it is power cycled, so the dialog warns about that and writes nothing
+    without a second confirmation. The entry keeps its own link values: reloading
+    it would break a link that still works.
+    """
+
+    def __init__(self) -> None:
+        """Start with nothing to write."""
+        super().__init__()
+        self._new_values: dict[str, Any] = {}
+
+    @property
+    def _coordinator(self) -> EletechsupCoordinator:
+        """The runtime object of the entry this dialog belongs to."""
+        return cast("EletechsupCoordinator", self.config_entry.runtime_data)
+
+    @property
+    def _device(self) -> EletechsupDevice:
+        """The object that reads and writes the module."""
+        return self._coordinator.device
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the speed, the parity and, where writable, the address."""
+        device = self._device
+        family = device.profile.family
+        if user_input is not None:
+            values: dict[str, Any] = {
+                CONF_BAUDRATE: int(user_input[CONF_BAUDRATE]),
+                CONF_PARITY: str(user_input[CONF_PARITY]),
+            }
+            if family.address_writable:
+                values[CONF_UNIT_ID] = int(user_input[CONF_UNIT_ID])
+            if self._unchanged(values, device):
+                return self.async_create_entry(data={})
+            self._new_values = values
+            return await self.async_step_confirm()
+        parity = device.parity
+        suggested: dict[str, Any] = {
+            CONF_BAUDRATE: str(device.baudrate or DEFAULT_BAUDRATE),
+            CONF_PARITY: DEFAULT_PARITY if parity is None else OPTION_BY_PARITY[parity],
+        }
+        if family.address_writable:
+            address = device.settings_snapshot.address
+            suggested[CONF_UNIT_ID] = address or DEFAULT_UNIT_ID
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                _bus_settings_schema(family), suggested
+            ),
+        )
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """A form is not enough for a write that makes the module unreachable."""
+        if user_input is not None:
+            if not user_input.get(CONF_CONFIRM):
+                return self.async_create_entry(data={})
+            try:
+                await self._coordinator.async_write_link_settings(
+                    baudrate=self._new_values[CONF_BAUDRATE],
+                    parity=PARITY_BY_OPTION[self._new_values[CONF_PARITY]],
+                    address=self._new_values.get(CONF_UNIT_ID),
+                )
+            except HomeAssistantError as err:
+                return self.async_show_form(
+                    step_id="confirm",
+                    data_schema=CONFIRM_SCHEMA,
+                    errors={"base": err.translation_key or "cannot_write"},
+                )
+            return self.async_create_entry(data={})
+        return self.async_show_form(step_id="confirm", data_schema=CONFIRM_SCHEMA)
+
+    def _unchanged(self, values: dict[str, Any], device: EletechsupDevice) -> bool:
+        """Whether the module already stores exactly these values."""
+        if values[CONF_BAUDRATE] != device.baudrate:
+            return False
+        parity = device.parity
+        if parity is None or values[CONF_PARITY] != OPTION_BY_PARITY[parity]:
+            return False
+        address = values.get(CONF_UNIT_ID)
+        return address is None or address == device.settings_snapshot.address

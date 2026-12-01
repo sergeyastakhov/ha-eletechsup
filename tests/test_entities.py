@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from eletechsup_modbus_library import ValueNotStoredError
+from eletechsup_modbus_library import UnsupportedOperationError
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -223,7 +223,7 @@ async def test_a_library_failure_is_reported(
         patch.object(
             device,
             "async_set_digital_output",
-            side_effect=ValueNotStoredError("coil", 1, 0),
+            side_effect=UnsupportedOperationError("10IOA08", "output"),
         ),
         pytest.raises(HomeAssistantError) as error,
     ):
