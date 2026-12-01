@@ -15,6 +15,23 @@
         "default": "mdi:swap-horizontal"
       }
     },
+    "sensor": {
+      "auto_report": {
+        "default": "mdi:information"
+      },
+      "baudrate": {
+        "default": "mdi:information"
+      },
+      "bus_address": {
+        "default": "mdi:information"
+      },
+      "parity": {
+        "default": "mdi:information"
+      },
+      "product_id": {
+        "default": "mdi:information"
+      }
+    },
     "switch": {
       "relay": {
         "default": "mdi:electric-switch"

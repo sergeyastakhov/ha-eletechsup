@@ -266,10 +266,11 @@ async def test_unload_drops_the_repair_issue(
 ) -> None:
     """A repair raised for this entry does not outlive it."""
     await _load(hass, mock_entry)
+    issue_id = f"{ISSUE_AUTO_REPORT_ENABLED}_{mock_entry.entry_id}"
     ir.async_create_issue(
         hass,
         DOMAIN,
-        ISSUE_AUTO_REPORT_ENABLED,
+        issue_id,
         is_fixable=True,
         severity=ir.IssueSeverity.WARNING,
         translation_key=ISSUE_AUTO_REPORT_ENABLED,
@@ -278,7 +279,7 @@ async def test_unload_drops_the_repair_issue(
     assert await hass.config_entries.async_unload(mock_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (DOMAIN, ISSUE_AUTO_REPORT_ENABLED) not in ir.async_get(hass).issues
+    assert (DOMAIN, issue_id) not in ir.async_get(hass).issues
 
 
 async def test_a_failed_unload_keeps_the_entry(

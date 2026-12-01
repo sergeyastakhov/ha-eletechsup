@@ -10,6 +10,7 @@ from homeassistant.components.modbus import async_get_unit
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 
 from .const import (
     CONF_FAMILY,
@@ -17,9 +18,12 @@ from .const import (
     CONF_UNIT_ID,
     CONF_VARIANT,
     DOMAIN,
+    ISSUE_AUTO_REPORT_ENABLED,
+    ISSUE_LINK_SETTINGS_MISMATCH,
+    ISSUE_UNKNOWN_MODEL,
     PLATFORMS,
 )
-from .coordinator import EletechsupCoordinator
+from .coordinator import EletechsupCoordinator, entry_issue_id
 from .helpers import create_link_label, create_modbus_params
 
 if TYPE_CHECKING:
@@ -50,11 +54,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
     """
     profile = profile_for_model_in_family(str(entry.data[CONF_FAMILY]), str(entry.data[CONF_MODEL]))
     if profile is None:
+        await _async_unknown_model(hass, entry)
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="unknown_model",
             translation_placeholders={"model": str(entry.data[CONF_MODEL])},
         )
+    ir.async_delete_issue(hass, DOMAIN, entry_issue_id(ISSUE_UNKNOWN_MODEL, entry.entry_id))
     try:
         unit = async_get_unit(
             hass,
@@ -84,6 +90,32 @@ async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) 
         return False
     entry.runtime_data.async_clear_repairs()
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> None:
+    """Drop the repairs of an entry the user deleted, including a failed setup."""
+    for key in (ISSUE_UNKNOWN_MODEL, ISSUE_LINK_SETTINGS_MISMATCH, ISSUE_AUTO_REPORT_ENABLED):
+        ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
+
+
+async def _async_unknown_model(hass: HomeAssistant, entry: EletechsupConfigEntry) -> None:
+    """Say in the repairs list why the entry does not start.
+
+    The issue is created before the entry is refused: a setup error alone is easy
+    to miss, and the user has to update the integration or delete the entry.
+    """
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        entry_issue_id(ISSUE_UNKNOWN_MODEL, entry.entry_id),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=ISSUE_UNKNOWN_MODEL,
+        translation_placeholders={
+            "model": str(entry.data.get(CONF_MODEL)),
+            "family": str(entry.data.get(CONF_FAMILY)),
+        },
+    )
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:  # noqa: ARG001

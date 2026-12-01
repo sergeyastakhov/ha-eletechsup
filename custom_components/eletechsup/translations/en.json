@@ -118,6 +118,28 @@
         }
       }
     },
+    "sensor": {
+      "auto_report": {
+        "name": "Auto-report period"
+      },
+      "baudrate": {
+        "name": "Baud rate"
+      },
+      "bus_address": {
+        "name": "Bus address"
+      },
+      "parity": {
+        "name": "Parity",
+        "state": {
+          "E": "Even",
+          "N": "None",
+          "O": "Odd"
+        }
+      },
+      "product_id": {
+        "name": "Product ID"
+      }
+    },
     "switch": {
       "relay": {
         "name": "Relay {channel}"
@@ -148,9 +170,31 @@
     }
   },
   "issues": {
+    "auto_report_enabled": {
+      "title": "{name} sends unsolicited reports",
+      "description": "The module sends the state of its inputs every {seconds} seconds without being asked. Those frames take the bus, so polls are missed and the state in Home Assistant lags. Disabling the auto-report keeps the bus for the poll.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Disable the auto-report",
+            "description": "One command writes a zero period; polling keeps working as before.",
+            "data": {
+              "confirm": "Disable the unsolicited reports"
+            }
+          }
+        },
+        "error": {
+          "cannot_write": "The module did not accept the change. Check the connection and try again."
+        }
+      }
+    },
     "link_settings_mismatch": {
       "title": "{name} stores different bus settings",
       "description": "The module stores {device_baudrate} baud and parity {device_parity}, while this entry connects with {entry_baudrate} baud and parity {entry_parity}. The stored values take effect after the module is switched off and on again, and then this entry cannot reach it: run **Reconfigure** and enter the new values. Writing the old values back before the power cycle removes this issue."
+    },
+    "unknown_model": {
+      "title": "Model {model} is not in family {family}",
+      "description": "This version of the integration cannot read a model with that name, so the entry does not start. Update the integration; if the model stays unknown, delete the entry and add the module again."
     }
   },
   "options": {

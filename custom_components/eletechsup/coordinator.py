@@ -40,6 +40,11 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
+def entry_issue_id(key: str, entry_id: str) -> str:
+    """One repair per entry, so two modules never overwrite each other's issue."""
+    return f"{key}_{entry_id}"
+
+
 def _write_error(err: Exception) -> HomeAssistantError:
     """Translate a failed write into an error the user can act on.
 
@@ -95,12 +100,14 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._unavailable_logged = False
         self._saw_state = False
         self._polls = 0
+        self.last_error: str | None = None
 
     async def _async_update_data(self) -> None:
         """Read the state, tolerating a single lost frame."""
         try:
             await self.device.async_update_state()
         except ModbusError as err:
+            self.last_error = f"{type(err).__name__}: {err}"
             self._failures += 1
             if self._failures < MAX_CONSECUTIVE_FAILURES and self._saw_state:
                 _LOGGER.debug("%s: poll %s failed, retrying: %s", self.name, self._failures, err)
@@ -131,9 +138,11 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         try:
             await self.device.async_update_settings()
         except ModbusError as err:
+            self.last_error = f"{type(err).__name__}: {err}"
             _LOGGER.debug("%s: could not read settings: %s", self.name, err)
             return
         self._async_check_link_mismatch()
+        self._async_check_auto_report()
 
     def _log_unavailable(self) -> None:
         """Say the module is gone once, not on every failed poll."""
@@ -148,7 +157,12 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
     @property
     def _mismatch_issue_id(self) -> str:
         """One repair per entry: two modules must not overwrite each other's."""
-        return f"{ISSUE_LINK_SETTINGS_MISMATCH}_{self.config_entry.entry_id}"
+        return entry_issue_id(ISSUE_LINK_SETTINGS_MISMATCH, self.config_entry.entry_id)
+
+    @property
+    def _auto_report_issue_id(self) -> str:
+        """One repair per entry for the unsolicited reports as well."""
+        return entry_issue_id(ISSUE_AUTO_REPORT_ENABLED, self.config_entry.entry_id)
 
     @callback
     def _async_check_link_mismatch(self) -> None:
@@ -189,8 +203,44 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
     @callback
     def async_clear_repairs(self) -> None:
         """Drop the repair issues this entry raised, on unload."""
-        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_AUTO_REPORT_ENABLED)
+        ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
         ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
+
+    @callback
+    def _async_check_auto_report(self) -> None:
+        """Keep the repair in step with the period the module stores.
+
+        The unsolicited reports take the bus for frames nobody asked for, so a
+        non-zero period is worth a repair and a single command to switch them off.
+        """
+        period = self.device.settings_snapshot.auto_report_seconds
+        if period is None:
+            return
+        if period == 0:
+            ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._auto_report_issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_AUTO_REPORT_ENABLED,
+            data={"entry_id": self.config_entry.entry_id},
+            translation_placeholders={
+                "name": self.config_entry.title,
+                "seconds": str(period),
+            },
+        )
+
+    async def async_disable_auto_report(self) -> None:
+        """Switch the unsolicited reports off, as the repair promises."""
+        try:
+            await self.device.async_set_auto_report(0)
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        self._async_check_auto_report()
+        self.async_set_updated_data(None)
 
     async def async_set_output(self, channel: int, *, on: bool) -> None:
         """Switch one relay through the library, explaining a failure.

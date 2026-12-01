@@ -61,8 +61,11 @@ MAX_CONSECUTIVE_FAILURES: Final = 3
 #: Repair raised when the unsolicited input reports keep the state misses coming.
 ISSUE_AUTO_REPORT_ENABLED: Final = "auto_report_enabled"
 
-#: Repair raised when the settings stored on the device differ from the entry's link.
+#: Repair raised when the settings stored on the device differ from the entry link.
 ISSUE_LINK_SETTINGS_MISMATCH: Final = "link_settings_mismatch"
+
+#: Repair raised when the entry names a model its family registry does not know.
+ISSUE_UNKNOWN_MODEL: Final = "unknown_model"
 
 #: The checkbox that turns the bus settings confirmation into a write.
 CONF_CONFIRM: Final = "confirm"
@@ -72,5 +75,6 @@ PLATFORMS: Final[list[Platform]] = [
     Platform.BINARY_SENSOR,
     Platform.NUMBER,
     Platform.SELECT,
+    Platform.SENSOR,
     Platform.SWITCH,
 ]
