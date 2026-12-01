@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 PARALLEL_UPDATES = 0
 
 #: The register holds one byte of family steps, so 255 steps is the highest value.
-MAX_RETURN_TIME = 255
+MAX_RETURN_TIME_STEPS = 255
 
 
 async def async_setup_entry(
@@ -37,6 +37,11 @@ async def async_setup_entry(
 class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     """The answer delay of the module, in milliseconds.
 
+    The register counts family steps, not milliseconds: a step is one millisecond
+    on 10IOAXX and 40 ms on the families that measure in tens, so both the
+    increment and the upper bound come from ``bus_delay_step_ms`` and the entity
+    still shows the delay in milliseconds.
+
     Disabled by default: it matters to the few who fight a long line, and on some
     modules the register is read-only, so writing it fails honestly instead of
     silently doing nothing.
@@ -48,13 +53,14 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     _attr_device_class = NumberDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
     _attr_native_min_value = 0
-    _attr_native_max_value = MAX_RETURN_TIME
     _attr_mode = NumberMode.BOX
 
     def __init__(self, coordinator: EletechsupCoordinator) -> None:
         """Bind the entity to the settings block and to the family's step."""
         super().__init__(coordinator, "return_time")
-        self._attr_native_step = coordinator.device.profile.family.bus_delay_step_ms
+        step = coordinator.device.profile.family.bus_delay_step_ms
+        self._attr_native_step = step
+        self._attr_native_max_value = MAX_RETURN_TIME_STEPS * step
 
     @property
     def native_value(self) -> float | None:

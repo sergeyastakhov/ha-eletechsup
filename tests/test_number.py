@@ -136,6 +136,48 @@ async def test_a_silent_module_is_reported(
     assert error.value.translation_key == "no_answer"
 
 
+async def test_a_family_with_a_coarser_step_scales_the_bounds(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
+) -> None:
+    """The register counts family steps, so a 40 ms step means 0…10 200 ms on screen."""
+    coarse = DeviceProfile(
+        family=DeviceFamily(
+            key=FAMILY_10IOAXX.key,
+            name="10IOAXX with a coarse step",
+            layout=MaskRegistersLayout,
+            min_address=1,
+            max_address=63,
+            bus_delay_step_ms=40,
+        ),
+        model="10IOA08",
+        name="10IOA08 with a 40 ms step",
+        digital_inputs=8,
+        digital_outputs=8,
+        product_ids=(1008,),
+    )
+    mock_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.eletechsup.profile_for_model_in_family",
+        return_value=coarse,
+    ):
+        assert await hass.config_entries.async_setup(mock_entry.entry_id)
+        await hass.async_block_till_done()
+        entity_id = await _enable(hass, mock_entry)
+        state = hass.states.get(entity_id)
+        assert state.attributes["min"] == 0
+        assert state.attributes["max"] == 10200
+        assert state.attributes["step"] == 40
+
+        await _set(hass, entity_id, 200)
+        assert mock_unit.holding[RETURN_TIME_REGISTER] == 5
+        assert hass.states.get(entity_id).state == "200.0"
+
+        with pytest.raises(HomeAssistantError) as error:
+            await _set(hass, entity_id, 210)
+        assert error.value.translation_key == "invalid_step"
+        assert error.value.translation_placeholders == {"step": "40"}
+
+
 async def test_a_value_between_the_family_steps_is_refused(
     loaded_entry: MockConfigEntry,
 ) -> None:
