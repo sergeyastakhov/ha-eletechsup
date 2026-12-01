@@ -19,7 +19,10 @@
   квадрат для иконок [infra]
 - [x] 1.4 CI: hassfest, HACS action (`category: integration`), `ruff format --check`, `ruff check`,
   `mypy`, `pytest --cov` (порог 95 %), проверка переводов, проверка импорта библиотеки из корня
-  репозитория [infra]
+  репозитория. `requirements_test.txt` пинует и стек `modbus` целевой версии Home Assistant
+  (`pymodbus`, `modbus-connection[tmodbus]`, `tmodbus`): тестовая обвязка не ставит требования
+  встроенных компонентов, а интеграция импортирует компонент `modbus` — без `serialx` из этого
+  экстра сбор тестов падает уже на сборе [infra]
 - [x] 1.5 `scripts/check_translations.py` — сверка `strings.json` с `translations/{en,ru}.json`,
   включая отсутствующие и лишние ключи [infra]
 - [ ] 1.6 README: раздел «Разработка» с матрицей платформ — какие тесты идут локально (без
