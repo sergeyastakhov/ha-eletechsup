@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from custom_components.eletechsup import async_setup
+from custom_components.eletechsup import CONFIG_SCHEMA, async_setup
 from custom_components.eletechsup.config_flow import EletechsupConfigFlow
 from custom_components.eletechsup.const import DOMAIN, MANUFACTURER, NAME, PLATFORMS
+
+if TYPE_CHECKING:
+    import pytest
 
 MANIFEST = (
     Path(__file__).resolve().parents[1] / "custom_components" / "eletechsup" / "manifest.json"
@@ -17,6 +22,14 @@ MANIFEST = (
 async def test_async_setup_succeeds() -> None:
     """YAML setup does nothing but must not fail: devices come from config entries."""
     assert await async_setup(None, {}) is True  # type: ignore[arg-type]
+
+
+def test_yaml_configuration_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    """The declared schema tells Home Assistant the domain is set up from entries only."""
+    with caplog.at_level(logging.ERROR):
+        assert CONFIG_SCHEMA({DOMAIN: {}}) == {DOMAIN: {}}
+
+    assert "does not support YAML setup" in caplog.text
 
 
 def test_constants_are_stable() -> None:

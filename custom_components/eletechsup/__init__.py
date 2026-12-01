@@ -9,6 +9,7 @@ from eletechsup_modbus_library import EletechsupDevice, profile_for_model_in_fam
 from homeassistant.components.modbus import async_get_unit
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 
 from .const import (
     CONF_FAMILY,
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 type EletechsupConfigEntry = ConfigEntry[EletechsupCoordinator]
+
+#: The integration is set up from config entries only; YAML sets nothing up.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
