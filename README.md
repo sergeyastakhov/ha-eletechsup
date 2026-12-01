@@ -24,7 +24,7 @@ same, so the integration works with the base model name.
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.3.0`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.4.0`, installed automatically from PyPI.
 
 ## How it works
 

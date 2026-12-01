@@ -139,7 +139,7 @@ async def test_a_silent_module_is_reported(
 async def test_a_family_with_a_coarser_step_scales_the_bounds(
     hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
-    """The register counts family steps, so a 40 ms step means 0…10 200 ms on screen."""
+    """A 40 ms step with 25 steps is 0…1000 ms, as the family document says."""
     coarse = DeviceProfile(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
@@ -148,6 +148,7 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
             min_address=1,
             max_address=63,
             bus_delay_step_ms=40,
+            max_return_time_steps=25,
         ),
         model="10IOA08",
         name="10IOA08 with a 40 ms step",
@@ -165,12 +166,18 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
         entity_id = await _enable(hass, mock_entry)
         state = hass.states.get(entity_id)
         assert state.attributes["min"] == 0
-        assert state.attributes["max"] == 10200
+        assert state.attributes["max"] == 1000
         assert state.attributes["step"] == 40
 
         await _set(hass, entity_id, 200)
         assert mock_unit.holding[RETURN_TIME_REGISTER] == 5
         assert hass.states.get(entity_id).state == "200.0"
+
+        writes: list[Any] = []
+        mock_unit.on_write(writes.append)
+        with pytest.raises(ServiceValidationError):
+            await _set(hass, entity_id, 1040)
+        assert writes == []
 
         with pytest.raises(HomeAssistantError) as error:
             await _set(hass, entity_id, 210)

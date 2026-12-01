@@ -18,9 +18,6 @@ if TYPE_CHECKING:
 
 PARALLEL_UPDATES = 0
 
-#: The register holds one byte of family steps, so 255 steps is the highest value.
-MAX_RETURN_TIME_STEPS = 255
-
 
 async def async_setup_entry(
     hass: HomeAssistant,  # noqa: ARG001
@@ -58,9 +55,9 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     def __init__(self, coordinator: EletechsupCoordinator) -> None:
         """Bind the entity to the settings block and to the family's step."""
         super().__init__(coordinator, "return_time")
-        step = coordinator.device.profile.family.bus_delay_step_ms
-        self._attr_native_step = step
-        self._attr_native_max_value = MAX_RETURN_TIME_STEPS * step
+        family = coordinator.device.profile.family
+        self._attr_native_step = family.bus_delay_step_ms
+        self._attr_native_max_value = family.max_return_time_steps * family.bus_delay_step_ms
 
     @property
     def native_value(self) -> float | None:
