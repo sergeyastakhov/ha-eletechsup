@@ -25,6 +25,8 @@ jobs:
         run: mypy custom_components scripts
       - name: Check translations
         run: python scripts/check_translations.py
+      - name: Check text files and scratch leftovers
+        run: python scripts/check_text.py
 
   test:
     runs-on: ubuntu-latest
