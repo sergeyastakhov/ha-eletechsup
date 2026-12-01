@@ -1,0 +1,85 @@
+# serializer version: 1
+# name: test_the_state_of_every_entity_is_snapshotted
+  dict({
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_1': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 1',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_2': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 2',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_3': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 3',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_4': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 4',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_5': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 5',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_6': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 6',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_7': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 7',
+      'state': 'off',
+    }),
+    'binary_sensor.10ioa08_192_168_1_50_502_1_input_8': dict({
+      'device_class': None,
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Input 8',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_1': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 1',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_2': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 2',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_3': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 3',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_4': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 4',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_5': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 5',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_6': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 6',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_7': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 7',
+      'state': 'off',
+    }),
+    'switch.10ioa08_192_168_1_50_502_1_relay_8': dict({
+      'device_class': 'switch',
+      'friendly_name': '10IOA08 (192.168.1.50:502 #1) Relay 8',
+      'state': 'off',
+    }),
+  })
+# ---

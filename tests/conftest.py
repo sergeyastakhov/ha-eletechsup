@@ -101,3 +101,12 @@ def mock_entry(entry_data: dict[str, Any]) -> MockConfigEntry:
         data=entry_data,
         unique_id="tcp:192.168.1.50:502#1",
     )
+
+
+@pytest.fixture
+async def loaded_entry(hass: Any, mock_entry: MockConfigEntry) -> MockConfigEntry:
+    """Add the entry and set it up, as Home Assistant does on start."""
+    mock_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    return mock_entry

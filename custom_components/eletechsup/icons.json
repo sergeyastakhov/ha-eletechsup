@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "input": {
+        "default": "mdi:electric-switch-closed"
+      }
+    },
+    "switch": {
+      "relay": {
+        "default": "mdi:electric-switch"
+      }
+    }
+  }
+}

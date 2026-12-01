@@ -1,6 +1,7 @@
 {
   "domain": "eletechsup",
   "name": "Eletechsup",
+  "categories": ["plugs_switches"],
   "codeowners": ["@sergeyastakhov"],
   "config_flow": true,
   "connectivity": ["modbus"],

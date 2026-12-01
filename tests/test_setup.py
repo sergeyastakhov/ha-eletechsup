@@ -14,9 +14,8 @@ from custom_components.eletechsup.const import DOMAIN, MANUFACTURER, NAME, PLATF
 if TYPE_CHECKING:
     import pytest
 
-MANIFEST = (
-    Path(__file__).resolve().parents[1] / "custom_components" / "eletechsup" / "manifest.json"
-)
+COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "eletechsup"
+MANIFEST = COMPONENT / "manifest.json"
 
 
 async def test_async_setup_succeeds() -> None:
@@ -50,3 +49,12 @@ def test_manifest_requirement_matches_the_library() -> None:
     """The pinned library version is the one the integration was written against."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert manifest["requirements"] == ["eletechsup-modbus-library==0.3.0"]
+
+
+def test_every_entity_translation_has_an_icon() -> None:
+    """Every translated entity name comes with an icon, as hassfest expects."""
+    icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))["entity"]
+    strings = json.loads((COMPONENT / "strings.json").read_text(encoding="utf-8"))["entity"]
+
+    for platform, keys in strings.items():
+        assert set(icons[platform]) == set(keys)

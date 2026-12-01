@@ -291,22 +291,30 @@ async def async_setup_entry(hass, entry) -> bool:
 ## 9. Запись реле
 
 ```python
-async def async_set_digital_output(self, channel: int, *, on: bool) -> None:
+async def async_set_output(self, channel: int, *, on: bool) -> None:
     try:
         await self.device.async_set_digital_output(channel, on=on)
+    except ChannelOutOfRangeError as err:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_channel") from err
     except ModbusExceptionError as err:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="device_rejected") from err
     except ModbusError as err:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_answer") from err
-    self._apply_output(channel, on)      # правим кеш и оповещаем слушателей
+    except EletechsupError as err:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="library_error") from err
 ```
 
 Запись идёт одиночной катушкой (FC05), поэтому не требует ни блокировки, ни чтения перед записью, и не
-может затереть соседние каналы (обоснование — в `design.md` библиотеки, §4). После успешной записи
-сущность показывает новое состояние сразу, не дожидаясь опроса; следующий опрос подтверждает его
-фактическим значением. Если устройство приняло запись, но режим связи входов и выходов вернул реле в
-прежнее положение, сущность вернётся к фактическому состоянию не позже чем через интервал опроса — это
-не ошибка, а поведение устройства.
+может затереть соседние каналы (обоснование — в `design.md` библиотеки, §4). Метод живёт в координаторе:
+он уже держит объект устройства и переводит ошибки библиотеки в понятные пользователю тексты.
+
+После успешной записи сущность показывает новое состояние сразу, не дожидаясь опроса: реле хранит
+записанное значение у себя и забывает его на следующем опросе. Кеш библиотеки при записи катушки не
+правится — публичного способа его обновить у неё нет, а читать регистр маски ради этого значило бы
+тратить кадр на то, что опрос подтвердит через секунды. Следующий опрос показывает фактическое
+значение: если устройство приняло запись, но режим связи входов и выходов вернул реле в прежнее
+положение, сущность вернётся к нему не позже чем через интервал опроса — это не ошибка, а поведение
+устройства.
 
 Ошибки: отказ устройства и отсутствие связи различаются текстами (`device_rejected`, `no_answer`), оба
 — `HomeAssistantError` с переводами.

@@ -6,10 +6,15 @@ import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from eletechsup_modbus_library import (
+    ChannelOutOfRangeError,
+    EletechsupError,
+)
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from modbus_connection import ModbusError
+from modbus_connection import ModbusError, ModbusExceptionError
 
 from .const import (
     DOMAIN,
@@ -101,3 +106,38 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
     def async_clear_repairs(self) -> None:
         """Drop the repair issues this entry raised, on unload."""
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_AUTO_REPORT_ENABLED)
+
+    async def async_set_output(self, channel: int, *, on: bool) -> None:
+        """Switch one relay and explain a failure in the user's terms.
+
+        A single-coil write needs neither a lock nor a read before it: it cannot
+        touch another channel, and the bus serialises the frames itself. The
+        library's own exceptions are translated so the user sees the cause
+        instead of a generic error.
+        """
+        try:
+            await self.device.async_set_digital_output(channel, on=on)
+        except ChannelOutOfRangeError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_channel",
+                translation_placeholders={"channel": str(channel + 1)},
+            ) from err
+        except ModbusExceptionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="device_rejected",
+                translation_placeholders={"channel": str(channel + 1)},
+            ) from err
+        except ModbusError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="no_answer",
+                translation_placeholders={"channel": str(channel + 1)},
+            ) from err
+        except EletechsupError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="library_error",
+                translation_placeholders={"channel": str(channel + 1)},
+            ) from err

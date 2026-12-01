@@ -94,12 +94,36 @@
       "reconfigure_successful": "Параметры подключения изменены."
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "input": {
+        "name": "Вход {channel}"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Реле {channel}"
+      }
+    }
+  },
   "exceptions": {
     "unknown_model": {
       "message": "Модели {model} нет в реестре семейства этой записи. Обновите интеграцию или удалите запись и добавьте модуль заново."
     },
     "connection_conflict": {
       "message": "Параметры линии {link} конфликтуют с другой записью. Модули на одном порту разделяют скорость и чётность."
+    },
+    "invalid_channel": {
+      "message": "Канала {channel} у этой модели нет."
+    },
+    "device_rejected": {
+      "message": "Модуль отклонил команду для канала {channel}."
+    },
+    "no_answer": {
+      "message": "Модуль не ответил при переключении канала {channel}."
+    },
+    "library_error": {
+      "message": "Библиотека устройства отказала при переключении канала {channel}."
     }
   },
   "selector": {

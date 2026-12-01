@@ -94,12 +94,36 @@
       "reconfigure_successful": "The connection settings were changed."
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "input": {
+        "name": "Input {channel}"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relay {channel}"
+      }
+    }
+  },
   "exceptions": {
     "unknown_model": {
       "message": "The model {model} is not in the registry of this entry's family. Update the integration, or delete the entry and add the module again."
     },
     "connection_conflict": {
       "message": "The link {link} conflicts with another entry. Modules on one port share the speed and parity settings."
+    },
+    "invalid_channel": {
+      "message": "Channel {channel} is outside this model."
+    },
+    "device_rejected": {
+      "message": "The module rejected the command for channel {channel}."
+    },
+    "no_answer": {
+      "message": "The module did not answer while switching channel {channel}."
+    },
+    "library_error": {
+      "message": "The device library failed while switching channel {channel}."
     }
   },
   "selector": {
