@@ -11,7 +11,7 @@
       'type': 'serial',
       'unit_id': 1,
     }),
-    'entry_title': '10IOA08 (/dev/ttyUSB0 #1)',
+    'entry_title': '10IOA08 (**REDACTED** #1)',
     'family': '10ioaxx',
     'last_error': None,
     'model': '10IOA08',

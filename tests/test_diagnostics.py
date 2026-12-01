@@ -71,6 +71,7 @@ async def test_the_port_is_hidden_and_the_values_are_shown(
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["entry"][CONF_DEVICE] == "**REDACTED**"
+    assert diagnostics["entry_title"] == "10IOA08 (**REDACTED** #1)"
     assert diagnostics["entry"][CONF_BAUDRATE] == 9600
     assert diagnostics["model"] == "10IOA08"
     assert diagnostics["settings"]["product_id"] == 1008

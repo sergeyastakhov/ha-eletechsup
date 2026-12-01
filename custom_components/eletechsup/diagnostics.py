@@ -21,6 +21,18 @@ if TYPE_CHECKING:
 TO_REDACT = {CONF_DEVICE}
 
 
+def _redacted_title(entry: EletechsupConfigEntry) -> str:
+    """The entry title, with the serial port path hidden.
+
+    The title carries the port as well ("10IOA04 (/dev/ttyAMA3 #1)"), so redacting
+    the data alone would leave the same path in the file.
+    """
+    port = entry.data.get(CONF_DEVICE)
+    if not port:
+        return entry.title
+    return entry.title.replace(str(port), "**REDACTED**")
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: EletechsupConfigEntry,
@@ -37,7 +49,7 @@ async def async_get_config_entry_diagnostics(
     snapshot = device.settings_snapshot
     diagnostics: dict[str, Any] = {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "entry_title": entry.title,
+        "entry_title": _redacted_title(entry),
         "family": device.profile.family.key,
         "model": device.profile.model,
         "profile": device.profile.name,
