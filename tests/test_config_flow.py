@@ -118,7 +118,7 @@ async def test_the_first_step_asks_the_family_and_the_link(hass: HomeAssistant) 
     # An explicit empty default: without it the front end preselects the first option.
     assert _default(schema, CONF_FAMILY) == ""
     assert _options(schema, CONF_TYPE) == [TYPE_SERIAL, TYPE_TCP]
-    assert _default(schema, CONF_TYPE) is None
+    assert _default(schema, CONF_TYPE) == TYPE_SERIAL
 
 
 async def test_the_first_step_without_a_family_is_rejected(hass: HomeAssistant) -> None:

@@ -125,7 +125,8 @@ def _user_schema() -> Schema:
             # empty default keeps the field blank until a family is chosen, and the
             # selector rejects that empty value like any value outside the list.
             probatio.Required(CONF_FAMILY, default=""): _family_selector(),
-            probatio.Required(CONF_TYPE): _type_selector(),
+            # The serial port is the common case; the spec promises it is proposed.
+            probatio.Required(CONF_TYPE, default=TYPE_SERIAL): _type_selector(),
         }
     )
 
