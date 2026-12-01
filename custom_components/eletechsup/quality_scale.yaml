@@ -1,0 +1,150 @@
+rules:
+  action-setup:
+    status: exempt
+    comment: The integration registers no actions; it polls the module and writes entities only.
+  appropriate-polling:
+    status: done
+    comment: The state is polled every 5 seconds and the settings block once a minute, both documented.
+  brands:
+    status: done
+    comment: brand/icon.png and brand/logo.png ship inside the integration.
+  common-modules:
+    status: done
+    comment: Shared entity code lives in entity.py, polling, writes and repairs in coordinator.py.
+  config-flow:
+    status: done
+    comment: The family, the link and the model are configured through the UI, no YAML.
+  config-flow-test-coverage:
+    status: done
+    comment: Every step, error and abort branch of the config flow is covered; the report says 100%.
+  dependency-transparency:
+    status: done
+    comment: The protocol lives in eletechsup-modbus-library on PyPI, pinned exactly in the manifest.
+  docs-actions:
+    status: exempt
+    comment: No actions, so nothing to document.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description:
+    status: done
+  docs-installation-instructions:
+    status: done
+  docs-removal-instructions:
+    status: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: The module is polled; there are no device events to subscribe to.
+  entity-unique-id:
+    status: done
+    comment: Built from the config entry and the entity key, independent of the name and the address.
+  has-entity-name:
+    status: done
+  runtime-data:
+    status: done
+    comment: The coordinator lives in entry.runtime_data behind a typed alias.
+  test-before-configure:
+    status: done
+    comment: The flow reads the identification register through a temporary unit before creating the entry.
+  test-before-setup:
+    status: done
+    comment: The first refresh raises ConfigEntryNotReady when the module stays silent.
+  unique-config-entry:
+    status: done
+    comment: The unique id is the link plus the bus address, so one module cannot be added twice.
+  action-exceptions:
+    status: exempt
+    comment: No actions.
+  config-entry-unloading:
+    status: done
+    comment: Platforms and repairs are released on unload; the shared connection stays with modbus.
+  docs-configuration-parameters:
+    status: done
+    comment: The README documents the bus settings dialog, the relation select and the answer delay.
+  docs-installation-parameters:
+    status: done
+    comment: The README lists every setup field of both transports and the model step.
+  entity-unavailable:
+    status: done
+    comment: Entities go unavailable after three failed polls instead of showing stale data.
+  integration-owner:
+    status: done
+    comment: Listed in codeowners.
+  log-when-unavailable:
+    status: done
+    comment: One warning when the module goes silent, one info when it answers again.
+  parallel-updates:
+    status: done
+    comment: PARALLEL_UPDATES is zero in every platform; the coordinator serialises reads and writes.
+  reauthentication-flow:
+    status: exempt
+    comment: The module has no credentials; its link is changed through reconfigure.
+  test-coverage:
+    status: done
+    comment: The whole integration is covered; the report says 100%.
+  devices:
+    status: done
+    comment: Every entry creates one device with identifiers, manufacturer and the model from the profile.
+  diagnostics:
+    status: done
+    comment: Downloadable per entry, with the serial port path redacted and a raw register dump.
+  discovery:
+    status: exempt
+    comment: RS485 modules have no network representation, and a serial port does not say what is behind it.
+  discovery-update-info:
+    status: exempt
+    comment: Nothing is discovered, so there is no discovery info to update.
+  docs-data-update:
+    status: done
+    comment: The README documents the poll cadence, the failed-poll threshold and the settings cadence.
+  docs-examples:
+    status: todo
+    comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
+  docs-known-limitations:
+    status: done
+    comment: The README lists the slow firmware, the pulse visibility and the read-only delay register.
+  docs-supported-devices:
+    status: done
+    comment: The README has the model table with Product IDs and the catalogue article note.
+  docs-supported-functions:
+    status: done
+    comment: The README describes the entities, the relation modes and the bus settings.
+  docs-troubleshooting:
+    status: done
+    comment: The README has a symptom table, from a busy port to the stale translation cache.
+  docs-use-cases:
+    status: todo
+    comment: No dedicated use-case section yet; the examples section will carry it.
+  dynamic-devices:
+    status: exempt
+    comment: One entry is one module at one address; nothing can discover a device later.
+  entity-category:
+    status: done
+    comment: The relation and the delay carry the config category; the five reported values are diagnostic.
+  entity-device-class:
+    status: done
+    comment: Relays use switch, the delay uses duration; a dry-contact input deliberately has none.
+  entity-disabled-by-default:
+    status: done
+    comment: The answer delay is registered disabled; few installations need it.
+  entity-translations:
+    status: done
+    comment: Every entity name comes from strings.json with the channel placeholder.
+  exception-translations:
+    status: done
+    comment: Exceptions carry translation keys, from an unknown model to a write the module refused.
+  icon-translations:
+    status: done
+    comment: icons.json maps every entity translation key to an icon.
+  reconfiguration-flow:
+    status: done
+    comment: Reconfigure changes the link and the address and keeps the entry, its history and its entities.
+  repair-issues:
+    status: done
+    comment: A fixable auto-report repair, a mismatch repair that clears itself and an unknown-model repair.
+  stale-devices:
+    status: exempt
+    comment: The device belongs to the entry and disappears with it; there is nothing stale to clean up.
