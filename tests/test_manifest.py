@@ -45,7 +45,7 @@ def test_library_pin_is_exact() -> None:
 def test_loggers_cover_the_stack() -> None:
     """Logs of the library and of the transport backend are forwarded."""
     loggers = DATA["loggers"]
-    assert DATA["domain"] in loggers
+    assert "eletechsup_modbus_library" in loggers
     assert "modbus_connection" in loggers
     assert any(name.startswith(("tmodbus", "pymodbus")) for name in loggers)
 

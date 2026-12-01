@@ -131,9 +131,9 @@
       "parity": {
         "name": "Parity",
         "state": {
-          "E": "Even",
-          "N": "None",
-          "O": "Odd"
+          "none": "None",
+          "odd": "Odd",
+          "even": "Even"
         }
       },
       "product_id": {
@@ -171,13 +171,12 @@
   },
   "issues": {
     "auto_report_enabled": {
-      "title": "{name} sends unsolicited reports",
-      "description": "The module sends the state of its inputs every {seconds} seconds without being asked. Those frames take the bus, so polls are missed and the state in Home Assistant lags. Disabling the auto-report keeps the bus for the poll.",
+      "title": "{name} sends unsolicited reports every {seconds} s",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Disable the auto-report",
-            "description": "One command writes a zero period; polling keeps working as before.",
+            "description": "The module sends the state of its inputs on its own, without being asked. Those frames take the bus, so polls are missed and the state in Home Assistant lags. One command writes a zero period, and polling keeps working as before.",
             "data": {
               "confirm": "Disable the unsolicited reports"
             }

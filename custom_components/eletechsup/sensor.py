@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfTime
 
-from .const import OPTION_BY_PARITY, PARITY_OPTIONS
+from .const import PARITY_STATES
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
@@ -59,8 +59,8 @@ SENSORS: tuple[EletechsupSensorDescription, ...] = (
         translation_key="parity",
         entity_category=EntityCategory.DIAGNOSTIC,
         device_class=SensorDeviceClass.ENUM,
-        options=list(PARITY_OPTIONS),
-        value_fn=lambda device: None if device.parity is None else OPTION_BY_PARITY[device.parity],
+        options=list(PARITY_STATES),
+        value_fn=lambda device: None if device.parity is None else device.parity.name.lower(),
     ),
     EletechsupSensorDescription(
         key="auto_report",

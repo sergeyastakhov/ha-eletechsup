@@ -43,6 +43,9 @@ OPTION_BY_PARITY: Final[dict[Parity, str]] = {
     parity: option for option, parity in PARITY_BY_OPTION.items()
 }
 
+#: Values of the parity diagnostic sensor: translation keys must be lowercase slugs.
+PARITY_STATES: Final[tuple[str, ...]] = tuple(parity.name.lower() for parity in Parity)
+
 #: Standard Modbus rates; the family itself accepts 1200 through 115200.
 MIN_BAUDRATE: Final = 1200
 MAX_BAUDRATE: Final = 115200

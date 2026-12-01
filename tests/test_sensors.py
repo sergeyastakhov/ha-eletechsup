@@ -45,7 +45,7 @@ async def test_the_card_shows_what_the_module_reports(
     assert hass.states.get(_entity_id(hass, loaded_entry, "product_id")).state == "1008"
     assert hass.states.get(_entity_id(hass, loaded_entry, "bus_address")).state == "1"
     assert hass.states.get(_entity_id(hass, loaded_entry, "baudrate")).state == "9600"
-    assert hass.states.get(_entity_id(hass, loaded_entry, "parity")).state == "N"
+    assert hass.states.get(_entity_id(hass, loaded_entry, "parity")).state == "none"
     assert hass.states.get(_entity_id(hass, loaded_entry, "auto_report")).state == "0"
 
 
