@@ -79,6 +79,15 @@ async def test_the_port_is_hidden_and_the_values_are_shown(
     assert "holding" in diagnostics["raw"]
 
 
+async def test_a_gateway_entry_title_is_not_redacted(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry
+) -> None:
+    """A network entry carries no port path, so its title stays as it is."""
+    diagnostics = await async_get_config_entry_diagnostics(hass, loaded_entry)
+
+    assert diagnostics["entry_title"] == loaded_entry.title
+
+
 async def test_the_dump_does_not_touch_the_entities(
     hass: HomeAssistant, mock_unit: MockModbusUnit
 ) -> None:
