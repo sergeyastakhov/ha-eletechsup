@@ -182,6 +182,24 @@ Diagnostics: **Download diagnostics** on the device card, or **Settings → Devi
 `**REDACTED**`, the family, model, variant, the settings the module reports, the raw registers and the
 last exchange error; it is produced even when the module is silent.
 
+## Development
+
+The suite runs on the Home Assistant test harness, pinned in `requirements_test.txt` to the same Home
+Assistant version `hacs.json` declares; a test fails when the two drift apart.
+
+```bash
+python -m pytest -q
+python -m ruff format --check .
+python -m ruff check .
+python -m mypy custom_components scripts
+python scripts/check_translations.py
+```
+
+What a local run does not cover: `hassfest` and the HACS action are separate GitHub Actions, so a green
+local run says nothing about them. On Windows the harness needs the Unix-only modules it imports
+(`fcntl`, `resource`) and one socket plugin turned off; the suite is otherwise the same as in CI, which
+runs on Linux.
+
 ## Removal
 
 **Settings → Devices & services → Eletechsup → ⋮ → Delete**. The entry, its entities and its repairs go
