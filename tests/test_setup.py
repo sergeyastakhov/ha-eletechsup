@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -49,6 +50,26 @@ def test_manifest_requirement_matches_the_library() -> None:
     """The pinned library version is the one the integration was written against."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert manifest["requirements"] == ["eletechsup-modbus-library==0.3.0"]
+
+
+def test_manifest_categories_follow_the_schema() -> None:
+    """One to three distinct categories, a parent never next to its subcategory.
+
+    The catalog groups integrations by these values, and HACS checks them against
+    the list generated from Home Assistant's own strings; the shape is what the
+    manifest schema allows, and hassfest does not validate it outside core.
+    """
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    categories: list[str] = manifest["categories"]
+
+    assert 1 <= len(categories) <= 3
+    assert len(set(categories)) == len(categories)
+    assert all(re.fullmatch(r"[a-z0-9_]+(\.[a-z0-9_]+)?", item) for item in categories)
+    assert not any(
+        parent in categories
+        for parent, _, child in (item.partition(".") for item in categories)
+        if child
+    )
 
 
 def test_every_entity_translation_has_an_icon() -> None:

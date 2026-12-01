@@ -1,7 +1,7 @@
 {
   "domain": "eletechsup",
   "name": "Eletechsup",
-  "categories": ["plugs_switches"],
+  "categories": ["diy_makers.boards_hardware", "plugs_switches", "sensors"],
   "codeowners": ["@sergeyastakhov"],
   "config_flow": true,
   "connectivity": ["modbus"],
