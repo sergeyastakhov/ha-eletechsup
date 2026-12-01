@@ -28,7 +28,7 @@
           "baudrate": "One of the rates the family supports; the factory setting is 9600.",
           "parity": "Must match the module; the factory setting is none.",
           "stopbits": "Must match the module; the factory setting is one.",
-          "unit_id": "Address set by the switches on the module, 1 to 63."
+          "unit_id": "Address of the module on the bus. The family sets the allowed range."
         }
       },
       "tcp": {
@@ -42,7 +42,7 @@
         "data_description": {
           "host": "Host name or IP address of the gateway.",
           "port": "Modbus TCP port; 502 unless the gateway says otherwise.",
-          "unit_id": "Address of the module on the bus behind the gateway, 1 to 63."
+          "unit_id": "Address of the module on the bus behind the gateway. The family sets the allowed range."
         }
       },
       "model": {
@@ -105,10 +105,10 @@
         "name": "Input-output relation",
         "state": {
           "unrelated": "Not related",
-          "self_locking": "Self-locking",
-          "interlocking": "Interlocking",
+          "self_locking": "Toggle",
+          "interlocking": "Mutual interlocking",
           "momentary": "Momentary",
-          "interlocking_pair": "Interlocking in pairs",
+          "interlocking_pair": "Interlocking pairs",
           "output_follows_input": "Output follows input"
         }
       }
