@@ -96,10 +96,15 @@ def _select(options: list[str]) -> SelectSelector:
 
 
 def _family_selector() -> SelectSelector:
-    """Let the user name the family; its labels come from the translations."""
+    """Let the user name the family; its labels come from the translations.
+
+    The list opens with an empty entry: the front end preselects the first option
+    of a dropdown, so without it the only family would be chosen by default. The
+    empty value is not a family, and the schema rejects it.
+    """
     return SelectSelector(
         SelectSelectorConfig(
-            options=list(families()),
+            options=["", *families()],
             mode=SelectSelectorMode.DROPDOWN,
             translation_key=CONF_FAMILY,
         )
@@ -121,7 +126,9 @@ def _user_schema() -> Schema:
     """The first step: the family and the way to reach the module."""
     return Schema(
         {
-            probatio.Required(CONF_FAMILY): _family_selector(),
+            probatio.Required(CONF_FAMILY): probatio.All(
+                _family_selector(), probatio.In(list(families()))
+            ),
             probatio.Required(CONF_TYPE): _type_selector(),
         }
     )

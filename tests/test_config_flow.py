@@ -114,7 +114,7 @@ async def test_the_first_step_asks_the_family_and_the_link(hass: HomeAssistant) 
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
-    assert _options(schema, CONF_FAMILY) == list(families())
+    assert _options(schema, CONF_FAMILY) == ["", *families()]
     assert _default(schema, CONF_FAMILY) is None
     assert _options(schema, CONF_TYPE) == [TYPE_SERIAL, TYPE_TCP]
     assert _default(schema, CONF_TYPE) is None
@@ -128,6 +128,23 @@ async def test_the_first_step_without_a_family_is_rejected(hass: HomeAssistant) 
 
     with pytest.raises(data_entry_flow.InvalidData):
         await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TYPE: TYPE_TCP})
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX.key, CONF_TYPE: TYPE_TCP}
+    )
+    assert result["step_id"] == TYPE_TCP
+
+
+async def test_the_empty_family_entry_is_rejected(hass: HomeAssistant) -> None:
+    """The empty entry only keeps the field blank; it is not a family to configure."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    with pytest.raises(data_entry_flow.InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_FAMILY: "", CONF_TYPE: TYPE_TCP}
+        )
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX.key, CONF_TYPE: TYPE_TCP}

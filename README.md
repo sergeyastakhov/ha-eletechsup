@@ -54,8 +54,9 @@ one with its own bus address.
 1. **Settings → Devices & services → Add integration → Eletechsup**.
 2. Pick the **family** and how the module is connected: a **serial port** for a module wired to this Home
    Assistant (directly, through an RS485 adapter or a serial proxy), or the **network** for a module
-   behind a Modbus TCP gateway. Neither field has a default: the family decides the baud rates the next
-   step offers and the address range it accepts, so a guessed family would offer the wrong ones.
+   behind a Modbus TCP gateway. Neither field has a default: the family list opens with an empty entry and
+   nothing is preselected, because the family decides the baud rates the next step offers and the address
+   range it accepts, so a guessed family would offer the wrong ones.
 3. Fill the link: the port (or host and port of the gateway, 502 by default), the baud rate chosen from
    the family's set, parity, stop bits, and the module's address on the bus.
 4. The integration reads the identification register and shows the **model** that value maps to. Confirm
