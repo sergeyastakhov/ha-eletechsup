@@ -10,7 +10,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
     UnsupportedOperationError,
 )
 from homeassistant.const import STATE_ON
@@ -209,7 +209,7 @@ async def test_no_relation_without_a_settings_block(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
             name=FAMILY_10IOAXX.name,
-            layout=MaskRegistersLayout,
+            layout=IOAXXLayout,
             min_address=1,
             max_address=63,
             has_service_block=False,

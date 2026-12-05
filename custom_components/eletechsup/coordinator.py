@@ -39,6 +39,21 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+#: Settings field -> SettingsSnapshot attribute. A family declares the periods it
+#: has; one repair covers all of them, because any unsolicited frame costs a poll.
+_AUTO_REPORT_FIELDS = (
+    ("auto_report", "auto_report_seconds"),
+    ("auto_report_ai", "auto_report_ai_seconds"),
+    ("auto_report_di", "auto_report_di_seconds"),
+)
+
+#: Auto-report field -> the library setter that writes its period.
+_AUTO_REPORT_SETTERS = {
+    "auto_report": "async_set_auto_report",
+    "auto_report_ai": "async_set_auto_report_ai",
+    "auto_report_di": "async_set_auto_report_di",
+}
+
 
 def entry_issue_id(key: str, entry_id: str) -> str:
     """One repair per entry, so two modules never overwrite each other's issue."""
@@ -100,6 +115,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._unavailable_logged = False
         self._saw_state = False
         self._polls = 0
+        self.analog_ok = True
         self.last_error: str | None = None
 
     async def _async_update_data(self) -> None:
@@ -121,7 +137,37 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
                 _LOGGER.info("%s: module is answering again", self.name)
                 self._unavailable_logged = False
         self._saw_state = True
+        await self._async_update_analog()
+        await self._async_update_corrections()
         await self._async_update_settings()
+
+    async def _async_update_analog(self) -> None:
+        """Read analog channels without turning their failure into an outage.
+
+        The digital state came through, so the module is alive; only the analog
+        entities have to show that their last value is stale.
+        """
+        if not self.device.profile.analog_inputs:
+            self.analog_ok = True
+            return
+        try:
+            await self.device.async_update_analog()
+        except ModbusError as err:
+            self.analog_ok = False
+            self.last_error = f"{type(err).__name__}: {err}"
+            _LOGGER.debug("%s: could not read analog channels: %s", self.name, err)
+            return
+        self.analog_ok = True
+
+    async def _async_update_corrections(self) -> None:
+        """Read readable corrections so their numbers show the device value."""
+        if self.device.corrections is None:
+            return
+        try:
+            await self.device.async_update_corrections()
+        except ModbusError as err:
+            self.last_error = f"{type(err).__name__}: {err}"
+            _LOGGER.debug("%s: could not read corrections: %s", self.name, err)
 
     async def _async_update_settings(self) -> None:
         """Read the settings at the first poll, then once a minute.
@@ -161,7 +207,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
 
     @property
     def _auto_report_issue_id(self) -> str:
-        """One repair per entry for the unsolicited reports as well."""
+        """One repair per entry: any unsolicited stream costs the same polls."""
         return entry_issue_id(ISSUE_AUTO_REPORT_ENABLED, self.config_entry.entry_id)
 
     @callback
@@ -206,17 +252,30 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
         ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
 
+    def _auto_report_periods(self) -> list[tuple[str, int]]:
+        """Each non-zero period the profile declares, as its field and seconds."""
+        settings = self.device.settings
+        if settings is None:
+            return []
+        snapshot = self.device.settings_snapshot
+        active: list[tuple[str, int]] = []
+        for field, attribute in _AUTO_REPORT_FIELDS:
+            if not hasattr(settings, field):
+                continue
+            period = getattr(snapshot, attribute)
+            if period:
+                active.append((field, period))
+        return active
+
     @callback
     def _async_check_auto_report(self) -> None:
-        """Keep the repair in step with the period the module stores.
+        """Keep one repair in step with every period the profile declares.
 
-        The unsolicited reports take the bus for frames nobody asked for, so a
-        non-zero period is worth a repair and a single command to switch them off.
+        The user does not care which stream is on: any unsolicited frame takes the
+        bus, so a single repair appears while at least one period is non-zero and
+        disappears only when all of them are confirmed zero.
         """
-        period = self.device.settings_snapshot.auto_report_seconds
-        if period is None:
-            return
-        if period == 0:
+        if not self._auto_report_periods():
             ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
             return
         ir.async_create_issue(
@@ -227,20 +286,34 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_AUTO_REPORT_ENABLED,
             data={"entry_id": self.config_entry.entry_id},
-            translation_placeholders={
-                "name": self.config_entry.title,
-                "seconds": str(period),
-            },
+            translation_placeholders={"name": self.config_entry.title},
         )
 
     async def async_disable_auto_report(self) -> None:
-        """Switch the unsolicited reports off, as the repair promises."""
-        try:
-            await self.device.async_set_auto_report(0)
-        except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
+        """Switch every unsolicited period off, as the one repair promises.
+
+        All periods the profile declares are written, not only those that were
+        non-zero at the last poll: one click must leave no stream on. A failed
+        write does not stop the others, and the repair stays until the read-back
+        shows zeros, so a partial success is visible instead of hidden.
+        """
+        settings = self.device.settings
+        fields = (
+            [field for field, _attribute in _AUTO_REPORT_FIELDS if hasattr(settings, field)]
+            if settings is not None
+            else []
+        )
+        error: Exception | None = None
+        for field in fields:
+            setter = getattr(self.device, _AUTO_REPORT_SETTERS[field])
+            try:
+                await setter(0)
+            except (ModbusError, EletechsupError) as err:
+                error = err
         self._async_check_auto_report()
         self.async_set_updated_data(None)
+        if error is not None:
+            raise _write_error(error) from error
 
     async def async_set_output(self, channel: int, *, on: bool) -> None:
         """Switch one relay through the library, explaining a failure.
@@ -278,6 +351,14 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
                     "step": str(self.device.profile.family.bus_delay_step_ms),
                 },
             ) from err
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        self.async_set_updated_data(None)
+
+    async def async_set_correction(self, channel: int, value: int) -> None:
+        """Write one analog correction and show the value the device confirmed."""
+        try:
+            await self.device.async_set_correction(channel, value)
         except (ModbusError, EletechsupError) as err:
             raise _write_error(err) from err
         self.async_set_updated_data(None)

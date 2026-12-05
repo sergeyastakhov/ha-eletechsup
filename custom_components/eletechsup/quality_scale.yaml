@@ -4,7 +4,7 @@ rules:
     comment: The integration registers no actions; it polls the module and writes entities only.
   appropriate-polling:
     status: done
-    comment: The state is polled every 5 seconds and the settings block once a minute, both documented.
+    comment: The state is polled every 5 seconds, the analog block with it and the settings once a minute, both documented.
   brands:
     status: done
     comment: brand/icon.png and brand/logo.png ship inside the integration.
@@ -99,13 +99,13 @@ rules:
     comment: Nothing is discovered, so there is no discovery info to update.
   docs-data-update:
     status: done
-    comment: The README documents the poll cadence, the failed-poll threshold and the settings cadence.
+    comment: The README documents the poll cadence, the analog block, the failed-poll threshold and the settings cadence.
   docs-examples:
     status: todo
     comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
   docs-known-limitations:
     status: done
-    comment: The README lists the slow firmware, the pulse visibility and the read-only delay register.
+    comment: The README lists the slow firmware, the pulse visibility, the read-only delay register and the missing Product ID of R4D7G04.
   docs-supported-devices:
     status: done
     comment: The README has the model table with Product IDs and the catalogue article note.
@@ -123,13 +123,13 @@ rules:
     comment: One entry is one module at one address; nothing can discover a device later.
   entity-category:
     status: done
-    comment: The relation and the delay carry the config category; the five reported values are diagnostic.
+    comment: The relation, the delay and the corrections carry the config category; the reported values are diagnostic, while an analog channel is a primary measurement.
   entity-device-class:
     status: done
-    comment: Relays use switch, the delay uses duration; a dry-contact input deliberately has none.
+    comment: Relays use switch, the delay uses duration, analog channels use current and voltage; a dry-contact input deliberately has none.
   entity-disabled-by-default:
     status: done
-    comment: The answer delay is registered disabled; few installations need it.
+    comment: The answer delay and the corrections are registered disabled; few installations need them.
   entity-translations:
     status: done
     comment: Every entity name comes from strings.json with the channel placeholder.
@@ -144,7 +144,7 @@ rules:
     comment: Reconfigure changes the link and the address and keeps the entry, its history and its entities.
   repair-issues:
     status: done
-    comment: A fixable auto-report repair, a mismatch repair that clears itself and an unknown-model repair.
+    comment: One fixable auto-report repair that clears any enabled period, a mismatch repair that clears itself and an unknown-model repair.
   stale-devices:
     status: exempt
     comment: The device belongs to the entry and disappears with it; there is nothing stale to clean up.

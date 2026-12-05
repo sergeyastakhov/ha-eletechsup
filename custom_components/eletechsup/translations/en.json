@@ -101,6 +101,9 @@
       }
     },
     "number": {
+      "correction": {
+        "name": "Correction {channel}"
+      },
       "return_time": {
         "name": "Answer delay"
       }
@@ -119,8 +122,20 @@
       }
     },
     "sensor": {
+      "analog_current": {
+        "name": "Current {channel}"
+      },
+      "analog_voltage": {
+        "name": "Voltage {channel}"
+      },
       "auto_report": {
         "name": "Auto-report period"
+      },
+      "auto_report_ai": {
+        "name": "Analog auto-report period"
+      },
+      "auto_report_di": {
+        "name": "Discrete auto-report period"
       },
       "baudrate": {
         "name": "Baud rate"
@@ -171,14 +186,14 @@
   },
   "issues": {
     "auto_report_enabled": {
-      "title": "{name} sends unsolicited reports every {seconds} s",
+      "title": "{name} has the auto-report enabled",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Disable the auto-report",
-            "description": "The module sends the state of its inputs on its own, without being asked. Those frames take the bus, so polls are missed and the state in Home Assistant lags. One command writes a zero period, and polling keeps working as before.",
+            "description": "With the auto-report enabled, the module sends reports on its own, without being asked. Those frames take the bus, polls may be missed, and the state in Home Assistant lags. The fix switches every auto-report of the module off.",
             "data": {
-              "confirm": "Disable the unsolicited reports"
+              "confirm": "Disable the auto-report"
             }
           }
         },
@@ -233,7 +248,12 @@
   "selector": {
     "family": {
       "options": {
-        "10ioaxx": "10IOAXX — N inputs and N relays on RS485"
+        "10ioaxx": "10IOAXX — N inputs and N relays on RS485",
+        "pt21a01": "PT21A01 / PT22B01 — one PT100 channel",
+        "pta9b01": "PTA9B01 — one PT100 channel",
+        "pta9b01_clone": "PTA9B01 clone — one PT100 channel",
+        "ptdnc04": "PTDNC04 — four PT100/PT1000 channels",
+        "r4d7g04": "R4D7G04 — 4 relays, 2 inputs and 3 analog channels"
       }
     },
     "type": {

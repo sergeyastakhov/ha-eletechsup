@@ -13,7 +13,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
     families,
     profiles_for_family,
 )
@@ -34,6 +34,7 @@ from custom_components.eletechsup.const import (
     CONF_UNIT_ID,
     CONF_VARIANT,
     DOMAIN,
+    SUPPORTED_FAMILIES,
     TYPE_SERIAL,
     TYPE_TCP,
 )
@@ -114,7 +115,7 @@ async def test_the_first_step_asks_the_family_and_the_link(hass: HomeAssistant) 
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
-    assert _options(schema, CONF_FAMILY) == list(families())
+    assert _options(schema, CONF_FAMILY) == list(SUPPORTED_FAMILIES)
     # An explicit empty default: without it the front end preselects the first option.
     assert _default(schema, CONF_FAMILY) == ""
     assert _options(schema, CONF_TYPE) == [TYPE_SERIAL, TYPE_TCP]
@@ -253,7 +254,7 @@ async def test_a_wider_family_range_is_accepted(
     wide = DeviceFamily(
         key=FAMILY_10IOAXX.key,
         name="10IOAXX",
-        layout=MaskRegistersLayout,
+        layout=IOAXXLayout,
         min_address=1,
         max_address=247,
     )

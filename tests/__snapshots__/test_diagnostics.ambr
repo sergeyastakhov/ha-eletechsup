@@ -32,6 +32,8 @@
       }),
     }),
     'settings': dict({
+      'auto_report_ai_seconds': None,
+      'auto_report_di_seconds': None,
       'auto_report_seconds': 0,
       'baudrate': 9600,
       'bus_address': 1,

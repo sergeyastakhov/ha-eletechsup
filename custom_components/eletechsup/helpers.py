@@ -5,7 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-from eletechsup_modbus_library import HOLDING_PRODUCT_ID
+from eletechsup_modbus_library import (
+    HOLDING_PRODUCT_ID,
+    DeviceFamily,
+    EletechsupDevice,
+    profiles_for_family,
+)
 from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT
 
@@ -54,6 +59,33 @@ async def async_read_product_id(hass: HomeAssistant, data: Mapping[str, Any]) ->
     ) as unit:
         values = await unit.read_holding_registers(HOLDING_PRODUCT_ID, 1)
     return values[0]
+
+
+async def async_check_family(
+    hass: HomeAssistant,
+    data: Mapping[str, Any],
+    family: DeviceFamily,
+) -> None:
+    """Prove that the module at the address answers for a family without Product ID.
+
+    The first profile of the family describes the same layout as every other one,
+    so its readable block is enough to tell a live module from silence. Product ID
+    is not read: the family says the register does not exist.
+    """
+    profiles = profiles_for_family(family.key)
+    if not profiles:
+        message = f"family {family.key!r} has no profiles"
+        raise ValueError(message)
+    async with async_get_temporary_unit(
+        hass, create_modbus_params(data), data[CONF_UNIT_ID]
+    ) as unit:
+        device = EletechsupDevice(unit, profiles[0])
+        if profiles[0].analog_inputs:
+            await device.async_update_analog()
+        elif device.settings is not None:
+            await device.async_update_settings()
+        else:
+            await device.async_update_state()
 
 
 def create_unique_id(data: Mapping[str, Any]) -> str:

@@ -29,9 +29,10 @@ async def async_setup_entry(
     entry: EletechsupConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add the relation select for a family that has a settings block."""
+    """Add the relation select for a family that declares the field."""
     coordinator = entry.runtime_data
-    if coordinator.device.settings is None:
+    settings = coordinator.device.settings
+    if settings is None or not hasattr(settings, "relation"):
         return
     async_add_entities([EletechsupRelation(coordinator)])
 

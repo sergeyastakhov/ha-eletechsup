@@ -61,7 +61,8 @@ SETTINGS_EVERY: Final = 12
 #: outage, and the entities stay available with the last state until then.
 MAX_CONSECUTIVE_FAILURES: Final = 3
 
-#: Repair raised when the unsolicited input reports keep the state misses coming.
+#: Repair raised while any unsolicited period keeps the state misses coming. One
+#: issue per entry, whatever the family declares and whichever periods are on.
 ISSUE_AUTO_REPORT_ENABLED: Final = "auto_report_enabled"
 
 #: Repair raised when the settings stored on the device differ from the entry link.
@@ -81,3 +82,7 @@ PLATFORMS: Final[list[Platform]] = [
     Platform.SENSOR,
     Platform.SWITCH,
 ]
+
+#: Families this integration version offers in the wizard. The protocol library
+#: may know more; those are added by their own change with the entities they need.
+SUPPORTED_FAMILIES: Final[tuple[str, ...]] = ("10ioaxx", "r4d7g04")

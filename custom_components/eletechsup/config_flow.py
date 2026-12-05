@@ -9,7 +9,6 @@ import probatio
 from eletechsup_modbus_library import (
     DeviceFamily,
     DeviceProfile,
-    families,
     family_for,
     profile_for_product_id,
     profiles_for_family,
@@ -55,10 +54,12 @@ from .const import (
     PARITY_BY_OPTION,
     PARITY_OPTIONS,
     STOPBIT_OPTIONS,
+    SUPPORTED_FAMILIES,
     TYPE_SERIAL,
     TYPE_TCP,
 )
 from .helpers import (
+    async_check_family,
     async_read_product_id,
     create_link_label,
     create_title,
@@ -99,7 +100,7 @@ def _family_selector() -> SelectSelector:
     """Let the user name the family; its labels come from the translations."""
     return SelectSelector(
         SelectSelectorConfig(
-            options=list(families()),
+            options=list(SUPPORTED_FAMILIES),
             mode=SelectSelectorMode.DROPDOWN,
             translation_key=CONF_FAMILY,
         )
@@ -209,7 +210,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         self._link: dict[str, Any] = {}
         # The family and the product ID are filled by the steps before they are used.
         self._family = ""
-        self._product_id = 0
+        self._product_id: int | None = None
         self._proposed_profile: DeviceProfile | None = None
 
     async def async_step_user(
@@ -243,7 +244,16 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             errors, placeholders = await self._async_check(data)
             if not errors:
                 self._link = data
-                self._proposed_profile = profile_for_product_id(data[CONF_FAMILY], self._product_id)
+                family = family_for(self._family)
+                if family.has_product_id:
+                    product_id = self._product_id
+                    assert product_id is not None  # noqa: S101 - set by a successful check
+                    self._proposed_profile = profile_for_product_id(data[CONF_FAMILY], product_id)
+                else:
+                    self._proposed_profile = None
+                models = profiles_for_family(self._family)
+                if len(models) == 1 and not models[0].variants:
+                    return self._create_entry(models[0])
                 return await self.async_step_model()
         schema = _link_schema(transport, self._family)
         return self.async_show_form(
@@ -268,7 +278,19 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         data = {**self._link, CONF_MODEL: chosen.model}
         if chosen.variants:
             data[CONF_VARIANT] = user_input[CONF_VARIANT]
-        return self.async_create_entry(title=create_title(chosen.model, data), data=data)
+        return self._create_entry(chosen, data)
+
+    def _create_entry(
+        self,
+        profile: DeviceProfile,
+        data: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Create the entry for a model whose choice is already known."""
+        entry_data = {**self._link, CONF_MODEL: profile.model, **(data or {})}
+        return self.async_create_entry(
+            title=create_title(profile.model, entry_data),
+            data=entry_data,
+        )
 
     def _show_model_form(self) -> ConfigFlowResult:
         """Ask for the model, pre-filled with the one the product ID points at."""
@@ -281,7 +303,9 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                 proposed.model if proposed is not None else None,
                 self._variants(),
             ),
-            description_placeholders={"product_id": str(self._product_id)},
+            description_placeholders={
+                "product_id": "—" if self._product_id is None else str(self._product_id)
+            },
         )
 
     def _variants(self) -> tuple[str, ...]:
@@ -293,6 +317,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change the link settings or the bus address of an existing entry."""
         entry: ConfigEntry = self._get_reconfigure_entry()
+        self._family = str(entry.data[CONF_FAMILY])
         transport = TRANSPORTS[entry.data[CONF_TYPE]]
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
@@ -339,8 +364,13 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         error: str | None = None
         extra: dict[str, str] = {}
+        family = family_for(str(data.get(CONF_FAMILY, self._family)))
         try:
-            product_id = await async_read_product_id(self.hass, data)
+            if family.has_product_id:
+                self._product_id = await async_read_product_id(self.hass, data)
+            else:
+                await async_check_family(self.hass, data, family)
+                self._product_id = None
         except ModbusConnectionError as err:
             _LOGGER.debug("cannot open the link %s: %s", create_unique_id(data), err)
             _LOGGER.debug(
@@ -362,8 +392,6 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         except HomeAssistantError as err:
             _LOGGER.debug("the link %s is taken: %s", create_unique_id(data), err)
             error = "connection_conflict"
-        else:
-            self._product_id = product_id
         if error is None:
             return {}, placeholders
         return {"base": error}, {**placeholders, **extra}

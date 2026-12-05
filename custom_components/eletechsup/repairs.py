@@ -32,7 +32,7 @@ async def async_create_fix_flow(
 
 
 class EletechsupAutoReportFix(RepairsFlow):
-    """Ask for confirmation, then write a zero auto-report period.
+    """Ask for confirmation, then write a zero to every auto-report period.
 
     The write changes what the module puts on the bus, so the user confirms it
     before anything is sent.
@@ -45,7 +45,7 @@ class EletechsupAutoReportFix(RepairsFlow):
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> RepairsFlowResult:
-        """Confirm and write the zero period."""
+        """Confirm and switch every unsolicited period off."""
         if user_input is None:
             return self.async_show_form(step_id="confirm", data_schema=CONFIRM_SCHEMA)
         if not user_input.get(CONF_CONFIRM):

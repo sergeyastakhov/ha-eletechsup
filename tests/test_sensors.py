@@ -9,7 +9,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
 )
 from homeassistant.helpers import entity_registry as er
 
@@ -82,7 +82,7 @@ async def test_no_diagnostics_without_the_settings_block(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
             name=FAMILY_10IOAXX.name,
-            layout=MaskRegistersLayout,
+            layout=IOAXXLayout,
             min_address=1,
             max_address=63,
             has_service_block=False,

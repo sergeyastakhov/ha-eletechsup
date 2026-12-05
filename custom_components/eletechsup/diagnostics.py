@@ -64,6 +64,8 @@ async def async_get_config_entry_diagnostics(
             "baudrate": snapshot.baudrate,
             "parity": None if snapshot.parity is None else snapshot.parity.name,
             "auto_report_seconds": snapshot.auto_report_seconds,
+            "auto_report_ai_seconds": snapshot.auto_report_ai_seconds,
+            "auto_report_di_seconds": snapshot.auto_report_di_seconds,
             "return_time_ms": snapshot.return_time_ms,
             "relation": None if snapshot.relation is None else snapshot.relation.name,
         },

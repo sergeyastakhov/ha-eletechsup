@@ -8,8 +8,13 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from eletechsup_modbus_library import FAMILY_10IOAXX, HOLDING_PRODUCT_ID
+from eletechsup_modbus_library import (
+    FAMILY_10IOAXX,
+    FAMILY_R4D7G04,
+    HOLDING_PRODUCT_ID,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT
+from modbus_connection import ModbusTimeoutError
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 
 from custom_components.eletechsup.const import (
@@ -25,6 +30,7 @@ from custom_components.eletechsup.const import (
 from custom_components.eletechsup.helpers import (
     CONNECTIONS_STORE,
     YAML_HUBS_STORE,
+    async_check_family,
     async_read_product_id,
     create_link_label,
     create_modbus_params,
@@ -266,3 +272,44 @@ async def test_the_product_id_is_read_from_the_identification_register(
         )
 
     assert seen["unit_id"] == 3
+
+
+async def test_a_family_without_product_id_is_checked_by_its_analog_block(
+    hass: HomeAssistant,
+) -> None:
+    """The analog block proves the module answers where no Product ID register exists."""
+    unit = MockModbusConnection().for_unit(1)
+    unit.holding.update({0x00A0: 1004, 0x00A1: 500, 0x00A2: 1194})
+
+    @asynccontextmanager
+    async def temporary_unit(
+        hass: HomeAssistant, params: Mapping[str, Any], unit_id: int
+    ) -> AsyncIterator[MockModbusUnit]:
+        yield unit
+
+    with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
+        await async_check_family(
+            hass, {**network(), CONF_FAMILY: FAMILY_R4D7G04.key}, FAMILY_R4D7G04
+        )
+
+    assert [(event.address, event.count) for event in unit.read_events] == [(0x00A0, 3)]
+
+
+async def test_the_family_check_reports_a_silent_module(hass: HomeAssistant) -> None:
+    """A module that does not answer the analog read is a link error, not an entry."""
+    unit = MockModbusConnection().for_unit(1)
+    unit.fail_read(0x00A0, ModbusTimeoutError())
+
+    @asynccontextmanager
+    async def temporary_unit(
+        hass: HomeAssistant, params: Mapping[str, Any], unit_id: int
+    ) -> AsyncIterator[MockModbusUnit]:
+        yield unit
+
+    with (
+        patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit),
+        pytest.raises(ModbusTimeoutError),
+    ):
+        await async_check_family(
+            hass, {**network(), CONF_FAMILY: FAMILY_R4D7G04.key}, FAMILY_R4D7G04
+        )

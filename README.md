@@ -1,16 +1,18 @@
 # Eletechsup RS485 Modules
 
-Home Assistant integration for Eletechsup industrial I/O modules: N relays and N dry-contact inputs on
-one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway.
+Home Assistant integration for Eletechsup industrial I/O modules: relays and dry-contact inputs on
+one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
+adds three analog channels alongside its four relays and two inputs.
 
-The integration turns the module into switches and binary sensors, exposes the one setting that makes
-relays click on their own (the input-output relation), adds the answer delay and five diagnostic values,
-and downloads a diagnostics file when something goes wrong. It never opens the port itself: the
-connection belongs to Home Assistant's own [Modbus](https://www.home-assistant.io/integrations/modbus/)
-integration, so several modules on one line share a single connection.
+The integration turns the module into switches, binary sensors and analog sensors, exposes the settings
+that make relays click on their own (the input-output relation, the answer delay and the analog
+corrections), and downloads a diagnostics file when something goes wrong. It never opens the port
+itself: the connection belongs to Home Assistant's own
+[Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
+line share a single connection.
 
-**Status: 0.1.2.** The first release covers the **10IOAXX** family. Other families the protocol library
-already documents are added by the changes that bring their profiles.
+**Status: 0.2.0.** The release covers the **10IOAXX** family and **R4D7G04**. Other families the
+protocol library already documents are added by the changes that bring their profiles.
 
 ## Supported devices
 
@@ -21,6 +23,11 @@ already documents are added by the changes that bring their profiles.
 | 10IOA04 | 4 | 4 | 1004 |
 | 10IOA08 | 8 | 8 | 1008 |
 | 10IOA12 | 12 | 12 | 1012 |
+| R4D7G04 | 2 | 4 | — |
+
+R4D7G04 has three analog inputs in addition to the table: I1 current 0–20 mA, V1 voltage 0–10 V and
+V2 voltage 0–24 V. It has no Product ID register, so the model is confirmed in the wizard instead of
+being read from the device.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure; the protocol is the
 same, so the integration works with the base model name. The model is what decides how many entities you
@@ -34,7 +41,7 @@ The boards differ in channel count and size only; 12 V and 24 V are supply optio
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.4.0`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.6.0`, installed automatically from PyPI.
 
 The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1.
 
@@ -61,8 +68,10 @@ one with its own bus address.
    the family's set, parity, stop bits, and the module's address on the bus.
 4. The integration reads the identification register and shows the **model** that value maps to. Confirm
    it, or pick another model of the family when the module reports an unknown product ID — a compatible
-   module with a new ID is not a reason to throw the device away. When the family declares hardware
-   variants, the step also asks for the variant.
+   module with a new ID is not a reason to throw the device away. When the family has no Product ID
+   register, the wizard confirms the link another way and picks the model by hand if the family offers
+   more than one. When the family has exactly one model, the step is skipped because there is nothing to
+   choose. When the family declares hardware variants, the step also asks for the variant.
 5. **Submit**: the entry is created and the entities appear.
 
 **Reconfigure** changes the link only (port or gateway, address). Use it after the module was moved to
@@ -74,7 +83,9 @@ The product ID register is the only thing a module says about itself; the model 
 maps to, and the profile decides how many channels the entities have. Reading it removes the question
 "which model is this", but the register can be unknown to this version of the integration or absent from
 a module that is otherwise compatible. The manual choice exists for exactly that case, and the diagnostics
-file shows the chosen model next to the value the device reports, so a wrong pick is visible.
+file shows the chosen model next to the value the device reports, so a wrong pick is visible. R4D7G04
+has no Product ID register at all; the wizard verifies the link with an analog read and creates the entry
+with the only model the family declares.
 
 ## Entities
 
@@ -83,8 +94,10 @@ file shows the chosen model next to the value the device reports, so a wrong pic
 | **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
-| **Answer delay** | `number`, milliseconds | configuration, **disabled by default** |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself |
+| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on R4D7G04 |
+| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; the coefficient the module applies to its own measurement, 1000 meaning 1:1, readable back |
+| **Current I1**, **Voltage V1**, **Voltage V2** | `sensor`, mA and V | the analogue channels the model declares: R4D7G04 has one current and two voltage inputs |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
@@ -132,20 +145,26 @@ back before the cycle, or because the entry was reconfigured afterwards.
 - **Short pulses.** Inputs are read once per poll, so a pulse shorter than the poll interval is missed;
   the module does not latch input edges. On the momentary mode the module itself holds the relay for
   about half a second, which the next poll usually sees.
-- **Unsolicited reports.** The module can send input states on its own. That takes the bus and makes
-  polls miss, so the integration switches the auto-report off through a repair instead of using it.
+- **Unsolicited reports.** The module can send input states and analog values on its own. That takes the
+  bus and makes polls miss, so the integration raises one repair while any auto-report period is on, and
+  its fix writes a zero to every period the module has instead of using them.
 - **Firmware version and serial number.** The family has no registers for them, so the device card shows
   neither.
 
 ## Data updates
 
-`local_polling`, owned by the coordinator: the two state masks every 5 seconds, the settings block on the
-first poll and then every 12th poll (about a minute). A settings write is followed by a read-back, so a
+`local_polling`, owned by the coordinator: the two state masks every 5 seconds, and on a model that
+declares analogue channels their block on the same poll; the settings block on the first poll and then
+every 12th poll (about a minute); the readable corrections with every poll, so their numbers show what
+the device stored rather than what was written. A settings write is followed by a read-back, so a
 module that acknowledges a write but keeps another value is reported instead of pretending success.
 
 Three failed polls in a row make the entities unavailable with one warning in the log; the first
 successful poll after that logs one line and brings them back. A single lost frame is retried quietly. A
 failed settings read is not an outage: the state came through, so the module is alive.
+
+A failed analogue read is not an outage either: the relays and inputs still show their state, and only
+the analogue and correction entities go unavailable until the channels answer again.
 
 ## Known limitations
 
@@ -159,6 +178,9 @@ failed settings read is not an outage: the state came through, so the module is 
   instead of silently doing nothing.
 - **The factory reset is not exposed.** The library can do it, but a destructive command next to relays
   needs its own conversation with the user.
+- **R4D7G04 does not report a product ID.** The wizard cannot use it to confirm the model, so it reads
+  the state of the only model the family declares and goes straight to the entry; the model is stored in
+  the entry, not read from the device.
 - **The address is set by switches on this family.** The field does not appear in the bus-settings dialog;
   a family that writes the address will show it.
 - **The address range is 1–63.** That is what the six switches and the documentation give; the integration

@@ -10,7 +10,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -144,7 +144,7 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
             name="10IOAXX with a coarse step",
-            layout=MaskRegistersLayout,
+            layout=IOAXXLayout,
             min_address=1,
             max_address=63,
             bus_delay_step_ms=40,
@@ -209,7 +209,7 @@ async def test_no_delay_without_a_settings_block(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
             name=FAMILY_10IOAXX.name,
-            layout=MaskRegistersLayout,
+            layout=IOAXXLayout,
             min_address=1,
             max_address=63,
             has_service_block=False,

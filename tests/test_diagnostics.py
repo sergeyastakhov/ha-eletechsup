@@ -9,7 +9,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
 )
 from homeassistant.const import CONF_DEVICE
 from modbus_connection import ModbusTimeoutError
@@ -108,7 +108,7 @@ async def test_the_chosen_model_is_shown_next_to_the_device_one(
         family=DeviceFamily(
             key=FAMILY_10IOAXX.key,
             name=FAMILY_10IOAXX.name,
-            layout=MaskRegistersLayout,
+            layout=IOAXXLayout,
             min_address=1,
             max_address=63,
         ),

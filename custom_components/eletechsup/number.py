@@ -24,11 +24,21 @@ async def async_setup_entry(
     entry: EletechsupConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add the delay for a family that has a settings block."""
+    """Add the settings the profile declares, and readable corrections."""
     coordinator = entry.runtime_data
-    if coordinator.device.settings is None:
+    device = coordinator.device
+    settings = device.settings
+    if settings is None:
         return
-    async_add_entities([EletechsupReturnTime(coordinator)])
+    entities: list[NumberEntity] = []
+    if hasattr(settings, "return_time"):
+        entities.append(EletechsupReturnTime(coordinator))
+    if device.profile.family.correction_readback and device.corrections is not None:
+        entities.extend(
+            EletechsupCorrection(coordinator, channel)
+            for channel in range(len(device.profile.analog_inputs))
+        )
+    async_add_entities(entities)
 
 
 class EletechsupReturnTime(EletechsupEntity, NumberEntity):
@@ -68,3 +78,39 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Write the delay; the library converts the family's steps."""
         await self.coordinator.async_set_return_time(round(value))
+
+
+class EletechsupCorrection(EletechsupEntity, NumberEntity):
+    """One readable correction coefficient of an analog channel.
+
+    Write-only corrections get no entity: a number that cannot show what the
+    device stored would lie. R4D7G04 reads the coefficient back, so this entity
+    can show the confirmed value and report a mismatch honestly.
+    """
+
+    _attr_translation_key = "correction"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = 0xFFFF
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: EletechsupCoordinator, channel: int) -> None:
+        """Bind the entity to one analog channel of the profile."""
+        spec = coordinator.device.profile.analog_inputs[channel]
+        super().__init__(coordinator, f"correction_{spec.key}")
+        self.channel = channel
+        self._attr_translation_placeholders = {
+            "channel": spec.terminal or spec.key,
+        }
+
+    @property
+    def native_value(self) -> float | None:
+        """The coefficient from the last read, not a guess from the write."""
+        value = self.coordinator.device.correction(self.channel)
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write the coefficient; the library confirms it by reading it back."""
+        await self.coordinator.async_set_correction(self.channel, round(value))

@@ -200,7 +200,7 @@ async def test_a_non_zero_auto_report_creates_a_repair(
 
     assert issue.is_fixable is True
     assert issue.data["entry_id"] == entry.entry_id
-    assert issue.translation_placeholders["seconds"] == "30"
+    assert issue.translation_placeholders["name"] == entry.title
 
 
 async def test_the_fix_flow_switches_the_reports_off(

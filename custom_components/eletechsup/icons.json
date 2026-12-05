@@ -6,6 +6,9 @@
       }
     },
     "number": {
+      "correction": {
+        "default": "mdi:tune"
+      },
       "return_time": {
         "default": "mdi:timer-outline"
       }
@@ -16,7 +19,19 @@
       }
     },
     "sensor": {
+      "analog_current": {
+        "default": "mdi:current-ac"
+      },
+      "analog_voltage": {
+        "default": "mdi:flash"
+      },
       "auto_report": {
+        "default": "mdi:information"
+      },
+      "auto_report_ai": {
+        "default": "mdi:information"
+      },
+      "auto_report_di": {
         "default": "mdi:information"
       },
       "baudrate": {

@@ -94,7 +94,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) 
 
 async def async_remove_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> None:
     """Drop the repairs of an entry the user deleted, including a failed setup."""
-    for key in (ISSUE_UNKNOWN_MODEL, ISSUE_LINK_SETTINGS_MISMATCH, ISSUE_AUTO_REPORT_ENABLED):
+    for key in (
+        ISSUE_UNKNOWN_MODEL,
+        ISSUE_LINK_SETTINGS_MISMATCH,
+        ISSUE_AUTO_REPORT_ENABLED,
+    ):
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
 
 

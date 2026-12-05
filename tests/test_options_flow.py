@@ -10,7 +10,7 @@ from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
     DeviceFamily,
     DeviceProfile,
-    MaskRegistersLayout,
+    IOAXXLayout,
     Parity,
 )
 from homeassistant import data_entry_flow
@@ -54,7 +54,7 @@ def _writable_address_profile() -> DeviceProfile:
     family = DeviceFamily(
         key=FAMILY_10IOAXX.key,
         name=FAMILY_10IOAXX.name,
-        layout=MaskRegistersLayout,
+        layout=IOAXXLayout,
         min_address=1,
         max_address=247,
         address_writable=True,
