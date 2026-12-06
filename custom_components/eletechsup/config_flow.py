@@ -199,11 +199,7 @@ def _model_schema(
     fields: dict[Any, Any] = {}
     if include_model:
         models = [profile.model for profile in profiles_for_family(family)]
-        marker = (
-            probatio.Required(CONF_MODEL)
-            if default_model is None
-            else probatio.Required(CONF_MODEL, default=default_model)
-        )
+        marker = probatio.Required(CONF_MODEL, default=default_model or "")
         fields[marker] = _select(models)
     if len(variants) > 1:
         fields[probatio.Required(CONF_VARIANT)] = _select(list(variants))
@@ -313,6 +309,12 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             data[CONF_VARIANT] = user_input[CONF_VARIANT]
         return self._create_entry(chosen, data)
 
+    async def async_step_model_by_marking(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The same step for a family without a Product ID register."""
+        return await self.async_step_model(user_input)
+
     def _abort_stale_flows(self, unique_id: str) -> None:
         """Drop an unfinished flow for the same device left in the manager.
 
@@ -350,8 +352,9 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         family = str(self._link[CONF_FAMILY])
         models = profiles_for_family(family)
         include_model = len(models) > 1 and not self._model_chosen
+        step_id = "model" if family_for(family).has_product_id else "model_by_marking"
         return self.async_show_form(
-            step_id="model",
+            step_id=step_id,
             data_schema=_model_schema(
                 family,
                 proposed.model if proposed is not None else None,

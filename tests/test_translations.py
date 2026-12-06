@@ -52,6 +52,15 @@ def test_placeholders_ignore_text_around_them() -> None:
     assert placeholders("Relay {channel} of {count}") == {"channel", "count"}
 
 
+def test_the_marking_step_does_not_mention_a_product_id() -> None:
+    """A family without the register must not promise a Product ID value."""
+    for name in ("strings.json", "translations/en.json", "translations/ru.json"):
+        tree = json.loads((ROOT / "custom_components/eletechsup" / name).read_text("utf-8"))
+        description = tree["config"]["step"]["model_by_marking"]["description"]
+        assert "product ID" not in description.lower()
+        assert "Product ID" not in description
+
+
 def test_analog_attribute_labels_are_translated() -> None:
     """The limit attributes carry a label in every language, while keys stay stable."""
     for name in ("strings.json", "translations/en.json", "translations/ru.json"):

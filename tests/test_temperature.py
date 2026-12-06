@@ -621,7 +621,7 @@ async def test_a_single_model_with_variants_asks_for_the_variant(hass: HomeAssis
         )
 
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "model"
+        assert result["step_id"] == "model_by_marking"
         assert "sensor_type" not in list(result["data_schema"].schema)
 
         result = await hass.config_entries.flow.async_configure(
@@ -661,8 +661,11 @@ async def test_a_family_with_two_ranges_asks_for_the_model(hass: HomeAssistant) 
         )
 
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "model"
+        assert result["step_id"] == "model_by_marking"
         assert CONF_VARIANT not in list(result["data_schema"].schema)
+        marker = next(item for item in result["data_schema"].schema if item == CONF_MODEL)
+        default = getattr(marker, "default", None)
+        assert (default() if callable(default) else default) == ""
         assert [profile.model for profile in profiles_for_family(PTA9B01)] == [
             "PTA9B01 A",
             "PTA9B01 B",
@@ -675,6 +678,32 @@ async def test_a_family_with_two_ranges_asks_for_the_model(hass: HomeAssistant) 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == "PTA9B01 A"
     assert CONF_VARIANT not in result["data"]
+
+
+async def test_the_model_step_requires_an_explicit_choice(hass: HomeAssistant) -> None:
+    """The empty default is rejected, so no entry is created without a model."""
+    with (
+        patch(
+            "custom_components.eletechsup.config_flow.async_check_family",
+            new_callable=AsyncMock,
+        ),
+        patch(
+            "custom_components.eletechsup.config_flow.async_read_product_id",
+            new_callable=AsyncMock,
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_FAMILY: PTA9B01, CONF_TYPE: "tcp"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
+        )
+        with pytest.raises(InvalidData):
+            await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 async def test_the_model_step_requires_the_variant(hass: HomeAssistant) -> None:
@@ -730,7 +759,7 @@ async def test_pt21a01_asks_which_range_and_model_the_reader_is(hass: HomeAssist
         )
 
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "model"
+        assert result["step_id"] == "model_by_marking"
         assert CONF_VARIANT not in list(result["data_schema"].schema)
         assert [profile.model for profile in profiles_for_family(PT21A01)] == [
             "PT21A01 A",
@@ -844,7 +873,7 @@ async def test_pta9b01_confirm_form_has_no_parity_field(hass: HomeAssistant) -> 
             {"device": "/dev/ttyUSB0", "baudrate": "9600", "stopbits": "1", CONF_UNIT_ID: 1},
         )
         assert result["type"] is FlowResultType.FORM
-        assert result["step_id"] == "model"
+        assert result["step_id"] == "model_by_marking"
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_MODEL: "PTA9B01 B"}
         )

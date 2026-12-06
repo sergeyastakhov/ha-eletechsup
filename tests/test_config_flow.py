@@ -70,7 +70,12 @@ def _options(schema: probatio.Schema, key: str) -> Any:
     validator = schema.schema[_marker(schema, key)]
     for part in [validator, *getattr(validator, "validators", ())]:
         if hasattr(part, "config"):
-            return part.config["options"]
+            options = part.config["options"]
+            return [
+                option["value"] if isinstance(option, dict) else option
+                for option in options
+                if not (isinstance(option, dict) and option["value"] == "")
+            ]
     message = f"no select in {validator!r}"
     raise AssertionError(message)
 
@@ -328,7 +333,7 @@ async def test_an_unknown_product_id_leaves_the_model_empty(
 
     assert result["step_id"] == "model"
     assert result["description_placeholders"] == {"product_id": "4242"}
-    assert _default(result["data_schema"], CONF_MODEL) is None
+    assert _default(result["data_schema"], CONF_MODEL) == ""
 
     with pytest.raises(data_entry_flow.InvalidData):
         await hass.config_entries.flow.async_configure(result["flow_id"], {})
