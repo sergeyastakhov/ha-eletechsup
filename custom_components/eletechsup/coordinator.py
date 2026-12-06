@@ -161,7 +161,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
 
     async def _async_update_corrections(self) -> None:
         """Read readable corrections so their numbers show the device value."""
-        if self.device.corrections is None:
+        if not self.device.profile.family.correction_readback or self.device.corrections is None:
             return
         try:
             await self.device.async_update_corrections()
@@ -363,13 +363,50 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             raise _write_error(err) from err
         self.async_set_updated_data(None)
 
+    async def async_set_temperature_unit(self, code: int) -> None:
+        """Write the temperature unit and show the value the device confirmed."""
+        await self._async_write_setting("temperature_unit", code, "temperature unit")
+
+    async def async_set_resolution(self, code: int) -> None:
+        """Write the temperature resolution and confirm it by reading back."""
+        await self._async_write_setting("resolution", code, "resolution")
+
+    async def async_set_restart_timeout(self, seconds: int) -> None:
+        """Write the silent-bus restart timeout and confirm it by reading back."""
+        await self._async_write_setting("timeout", seconds, "restart timeout")
+
+    async def _async_write_setting(self, key: str, value: int, label: str) -> None:
+        """Write one settings field and compare it with the read-back.
+
+        The library has no setter for the temperature settings, so the write
+        goes through the component and the verification is the same one every
+        other settings write does: read the block, compare the stored value.
+        """
+        settings = self.device.settings
+        if settings is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="library_error",
+            )
+        try:
+            await settings.write(key, value)
+            await self.device.async_update_settings()
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+        stored = getattr(settings, key, None)
+        if stored != value:
+            raise _write_error(ValueNotStoredError(label, value, stored))
+        self.async_set_updated_data(None)
+
     async def async_write_link_settings(
-        self, *, baudrate: int, parity: Parity, address: int | None = None
+        self, *, baudrate: int, parity: Parity | None, address: int | None = None
     ) -> None:
         """Write the bus settings, and the address where the family allows it.
 
         The entry keeps its own values: until the module is power cycled it answers
         on the old ones, and reloading the entry would break a working link.
+        ``parity`` is ``None`` for a family that has no parity register: there is
+        nothing to compare or write.
         """
         try:
             await self.device.async_write_link_settings(baudrate=baudrate, parity=parity)

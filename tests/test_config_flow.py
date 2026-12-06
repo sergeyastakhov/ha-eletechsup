@@ -386,11 +386,29 @@ async def test_the_variant_is_asked_and_stored(
             )
 
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_MODEL: "10IOA04", CONF_VARIANT: "b"}
+            result["flow_id"], {CONF_VARIANT: "b"}
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_VARIANT] == "b"
+
+
+async def test_a_single_variant_is_selected_automatically(
+    hass: HomeAssistant, read_product_id: AsyncMock, tcp_form: dict[str, Any]
+) -> None:
+    """One option is not a choice, so no form appears and the value is stored."""
+    profile = _profile("10IOA04", 1004, variants=("only",))
+    read_product_id.return_value = 1004
+    with (
+        patch(PROFILE_PATHS["profile_for_product_id"], return_value=profile),
+        patch(PROFILE_PATHS["profiles_for_family"], return_value=(profile,)),
+        patch(PROFILE_PATHS["require_profile"], return_value=profile),
+    ):
+        result = await _open_link(hass, TYPE_TCP)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_VARIANT] == "only"
 
 
 async def test_changing_to_a_model_with_other_variants_shows_the_form_again(
@@ -408,15 +426,15 @@ async def test_changing_to_a_model_with_other_variants_shows_the_form_again(
         result = await _open_link(hass, TYPE_TCP)
         result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_MODEL: "10IOA08", CONF_VARIANT: "a"}
+            result["flow_id"], {CONF_MODEL: "10IOA08"}
         )
 
         assert result["type"] is FlowResultType.FORM
+        assert CONF_MODEL not in list(result["data_schema"].schema)
         assert _options(result["data_schema"], CONF_VARIANT) == ["x", "y"]
-        assert _default(result["data_schema"], CONF_MODEL) == "10IOA08"
 
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_MODEL: "10IOA08", CONF_VARIANT: "y"}
+            result["flow_id"], {CONF_VARIANT: "y"}
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY

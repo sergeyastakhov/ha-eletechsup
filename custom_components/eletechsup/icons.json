@@ -9,6 +9,9 @@
       "correction": {
         "default": "mdi:tune"
       },
+      "restart_timeout": {
+        "default": "mdi:timer-refresh"
+      },
       "return_time": {
         "default": "mdi:timer-outline"
       }
@@ -16,6 +19,12 @@
     "select": {
       "relation": {
         "default": "mdi:swap-horizontal"
+      },
+      "temperature_resolution": {
+        "default": "mdi:decimal"
+      },
+      "temperature_unit": {
+        "default": "mdi:temperature-celsius"
       }
     },
     "sensor": {
@@ -45,6 +54,18 @@
       },
       "product_id": {
         "default": "mdi:information"
+      },
+      "resistance": {
+        "default": "mdi:resistor"
+      },
+      "resistance_channel": {
+        "default": "mdi:resistor"
+      },
+      "temperature": {
+        "default": "mdi:thermometer"
+      },
+      "temperature_channel": {
+        "default": "mdi:thermometer"
       }
     },
     "switch": {

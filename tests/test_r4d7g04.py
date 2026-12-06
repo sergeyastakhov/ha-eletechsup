@@ -203,6 +203,26 @@ async def test_three_analog_sensors_with_units(
     assert voltage_state.attributes["device_class"] == "voltage"
 
 
+async def test_an_analog_channel_shows_its_nominal_limits(
+    hass: HomeAssistant,
+    loaded_r4d7g04: MockConfigEntry,
+    mock_unit: MockModbusUnit,
+) -> None:
+    """The limits come from the channel, not from a temperature-specific rule."""
+    current = _entity_id(hass, loaded_r4d7g04, "sensor", "analog_i1")
+    attributes = hass.states.get(current).attributes
+
+    assert attributes["nominal_min"] is None
+    assert attributes["nominal_max"] == 20
+    assert attributes["out_of_range"] is False
+
+    mock_unit.holding[ANALOG_REGISTER] = 2500  # 25.0 mA, above the 20 mA limit
+    await loaded_r4d7g04.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(current).attributes["out_of_range"] is True
+
+
 async def test_analog_failure_does_not_hide_the_relays(
     hass: HomeAssistant,
     loaded_r4d7g04: MockConfigEntry,
@@ -306,7 +326,11 @@ async def test_10ioaxx_gets_no_analog_or_correction_entities(
             loaded_entry.entry_id
         )
     }
-    assert not {key for key in unique_ids if "analog_" in key or "correction_" in key}
+    assert not {
+        key
+        for key in unique_ids
+        if "analog_" in key or "correction_" in key or "temperature" in key or "resistance" in key
+    }
 
 
 async def test_a_correction_the_module_ignores_is_reported(

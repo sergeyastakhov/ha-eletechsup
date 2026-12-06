@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library import EletechsupDevice, profile_for_model_in_family
+from eletechsup_modbus_library import (
+    EletechsupDevice,
+    UnknownVariantError,
+    profile_for_model_in_family,
+)
 from homeassistant.components.modbus import async_get_unit
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
@@ -27,8 +31,10 @@ from .coordinator import EletechsupCoordinator, entry_issue_id
 from .helpers import create_link_label, create_modbus_params
 
 if TYPE_CHECKING:
+    from eletechsup_modbus_library import DeviceProfile
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.typing import ConfigType
+    from modbus_connection import ModbusUnit
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
             translation_key="connection_conflict",
             translation_placeholders={"link": create_link_label(entry.data)},
         ) from err
-    device = EletechsupDevice(unit, profile, variant=entry.data.get(CONF_VARIANT))
+    device = _create_device(entry, unit, profile)
     coordinator = EletechsupCoordinator(hass, entry, device)
 
     await coordinator.async_config_entry_first_refresh()
@@ -82,6 +88,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+def _create_device(
+    entry: EletechsupConfigEntry,
+    unit: ModbusUnit,
+    profile: DeviceProfile,
+) -> EletechsupDevice:
+    """Build the device object and explain a missing hardware choice.
+
+    A variant or sensor type is part of the profile contract, and the module does
+    not report it on the bus, so an entry without the required value cannot be
+    served: the user is told to add the device again instead of the library
+    raising an unexplained error.
+    """
+    try:
+        return EletechsupDevice(
+            unit,
+            profile,
+            variant=entry.data.get(CONF_VARIANT),
+        )
+    except UnknownVariantError as err:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="variant_required",
+            translation_placeholders={"model": profile.model},
+        ) from err
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:

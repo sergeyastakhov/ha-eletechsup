@@ -30,7 +30,6 @@ DEFAULT_PARITY: Final = "N"
 DEFAULT_STOPBITS: Final = 1
 DEFAULT_UNIT_ID: Final = 1
 
-PARITY_OPTIONS: Final = ("N", "E", "O")
 STOPBIT_OPTIONS: Final = (1, 2)
 
 #: Option letter -> library parity. The letters are the ones Modbus documentation uses.
@@ -85,4 +84,11 @@ PLATFORMS: Final[list[Platform]] = [
 
 #: Families this integration version offers in the wizard. The protocol library
 #: may know more; those are added by their own change with the entities they need.
-SUPPORTED_FAMILIES: Final[tuple[str, ...]] = ("10ioaxx", "r4d7g04")
+SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
+    "10ioaxx",
+    "r4d7g04",
+    "pt21a01",
+    "pta9b01",
+    "pta9b01_clone",
+    "ptdnc04",
+)

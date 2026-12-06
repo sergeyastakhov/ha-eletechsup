@@ -68,6 +68,9 @@ async def async_get_config_entry_diagnostics(
             "auto_report_di_seconds": snapshot.auto_report_di_seconds,
             "return_time_ms": snapshot.return_time_ms,
             "relation": None if snapshot.relation is None else snapshot.relation.name,
+            "temperature_unit": getattr(device.settings, "temperature_unit", None),
+            "resolution": getattr(device.settings, "resolution", None),
+            "timeout_seconds": getattr(device.settings, "timeout", None),
         },
         "state": {
             "outputs_mask": device.digital_outputs_mask,

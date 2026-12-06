@@ -1,33 +1,50 @@
 # Eletechsup RS485 Modules
 
-Home Assistant integration for Eletechsup industrial I/O modules: relays and dry-contact inputs on
+Home Assistant integration for Eletechsup RS485 modules: relays, dry-contact inputs and PT100 readers on
 one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
-adds three analog channels alongside its four relays and two inputs.
+adds three analog channels alongside its four relays and two inputs; PT21A01/PT22B01, PTDNC04 and
+PTA9B01 measure temperature and resistance instead.
 
-The integration turns the module into switches, binary sensors and analog sensors, exposes the settings
-that make relays click on their own (the input-output relation, the answer delay and the analog
-corrections), and downloads a diagnostics file when something goes wrong. It never opens the port
-itself: the connection belongs to Home Assistant's own
+The integration turns the module into switches, binary sensors, temperature sensors and analog
+sensors, exposes the settings that change what the module does (the input-output relation, the answer
+delay, the temperature unit and the analog corrections), and downloads a diagnostics file when
+something goes wrong. It never opens the port itself: the connection belongs to Home Assistant's own
 [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
 line share a single connection.
 
-**Status: 0.2.0.** The release covers the **10IOAXX** family and **R4D7G04**. Other families the
-protocol library already documents are added by the changes that bring their profiles.
+**Status: 0.2.0.** The release covers the **10IOAXX**, **R4D7G04**, **PT21A01/PT22B01**, **PTDNC04**
+and **PTA9B01** families, the last one plus its unmarked clone.
 
 ## Supported devices
 
-| Model | Inputs | Relays | Product ID |
-|---|---|---|---|
-| 10IOA01 | 1 | 1 | 1001 |
-| 10IOA02 | 2 | 2 | 1002 |
-| 10IOA04 | 4 | 4 | 1004 |
-| 10IOA08 | 8 | 8 | 1008 |
-| 10IOA12 | 12 | 12 | 1012 |
-| R4D7G04 | 2 | 4 | — |
+| Model | Inputs | Relays | Analog channels | Product ID |
+|---|---|---|---|---|
+| 10IOA01 | 1 | 1 | — | 1001 |
+| 10IOA02 | 2 | 2 | — | 1002 |
+| 10IOA04 | 4 | 4 | — | 1004 |
+| 10IOA08 | 8 | 8 | — | 1008 |
+| 10IOA12 | 12 | 12 | — | 1012 |
+| R4D7G04 | 2 | 4 | 1 current, 2 voltage | — |
+| PT21A01 A / B | — | — | 1 temperature, 1 resistance | — |
+| PT22B01 A / B | — | — | 1 temperature, 1 resistance | — |
+| PTDNC04 A / B | — | — | 4 temperature, 4 resistance | — |
+| PTA9B01 A / B | — | — | 1 temperature, 1 resistance | — |
+| PTA9B01 clone | — | — | 1 temperature, 1 resistance | — |
 
-R4D7G04 has three analog inputs in addition to the table: I1 current 0–20 mA, V1 voltage 0–10 V and
-V2 voltage 0–24 V. It has no Product ID register, so the model is confirmed in the wizard instead of
-being read from the device.
+R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V. The
+PT100 readers measure temperature (°C or °F on PT21A01/PT22B01) and the resistance of the sensor; the
+resistance is disabled by default because it is a calibration and diagnostics value rather than the
+point of the device. PTDNC04 measures four channels and switches its resolution between 0.1 °C and
+0.01 °C. None of these families has a Product ID register, so the model is confirmed in the wizard
+instead of being read from the device; where the family declares only one model the step is skipped.
+
+PTA9B01 and its unmarked clone are separate families on purpose: the same register means "reset" on
+the original and "115200 baud" on the clone, and the integration does not guess from stray registers.
+Neither family has a parity register, an input-output relation or an answer-delay field, so those
+entities do not appear. The temperature readers come in documented temperature ranges; each range is a
+separate model (`PT21A01 A`, `PTA9B01 B`), and on PTDNC04 the hardware variant selects the sensor type
+`PT100`/`PT1000`. The wizard asks for the model and, where the profile declares one, the variant
+because the protocol reports neither; read the marking on the board.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure; the protocol is the
 same, so the integration works with the base model name. The model is what decides how many entities you
@@ -35,7 +52,7 @@ get, and the number comes from the profile, not from the name.
 
 ![The five modules of the family: 10IOA01, 10IOA02, 10IOA04, 10IOA08 and 10IOA12](docs/images/family-10ioaxx.webp)
 
-The boards differ in channel count and size only; 12 V and 24 V are supply options, not models.
+The IO boards differ in channel count and size only; 12 V and 24 V are supply options, not models.
 
 ## Requirements
 
@@ -43,7 +60,8 @@ The boards differ in channel count and size only; 12 V and 24 V are supply optio
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
 - `eletechsup-modbus-library==0.6.0`, installed automatically from PyPI.
 
-The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1.
+The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
+PTA9B01 families have no parity register at all, so their link is fixed at 8N1.
 
 ## Installation
 
@@ -65,13 +83,18 @@ one with its own bus address.
    until you pick a family, because the family decides the baud rates the next step offers and the address
    range it accepts, so a guessed family would offer the wrong ones.
 3. Fill the link: the port (or host and port of the gateway, 502 by default), the baud rate chosen from
-   the family's set, parity, stop bits, and the module's address on the bus.
+   the family's set, parity, stop bits, and the module's address on the bus. A family without a parity
+   register (PTA9B01 and its clone) has no parity field: its link is fixed at 8N1.
 4. The integration reads the identification register and shows the **model** that value maps to. Confirm
    it, or pick another model of the family when the module reports an unknown product ID — a compatible
    module with a new ID is not a reason to throw the device away. When the family has no Product ID
    register, the wizard confirms the link another way and picks the model by hand if the family offers
-   more than one. When the family has exactly one model, the step is skipped because there is nothing to
-   choose. When the family declares hardware variants, the step also asks for the variant.
+   more than one. The step is skipped when there is nothing to choose: one model and no variant, or one
+   variant, are applied automatically. Only a second range profile or a second variant keeps the step,
+   and then it asks only for what is still open. The list shows the documented ranges as separate
+   models (`PT21A01 A`, `PT21A01 B`); a hardware variant (the sensor type on PTDNC04) is asked only
+   when there are several. Neither is reported on the bus, so the wizard never guesses them: read the
+   marking on the board.
 5. **Submit**: the entry is created and the entities appear.
 
 **Reconfigure** changes the link only (port or gateway, address). Use it after the module was moved to
@@ -95,14 +118,38 @@ with the only model the family declares.
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
 | **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on R4D7G04 |
+| **Restart timeout** | `number`, seconds | configuration, **disabled by default**, PTDNC04 only: how long the module waits for the bus before rebooting; 0 switches the restart off |
+| **Temperature unit** | `select`, °C or °F | configuration, PT21A01/PT22B01 only; the temperature sensor follows the setting and its value is not converted twice |
+| **Temperature resolution** | `select`, 0.1 or 0.01 °C | configuration, PTDNC04 only; the temperature sensors show the digits the setting justifies, resistance stays at 0.1 Ω |
 | **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; the coefficient the module applies to its own measurement, 1000 meaning 1:1, readable back |
 | **Current I1**, **Voltage V1**, **Voltage V2** | `sensor`, mA and V | the analogue channels the model declares: R4D7G04 has one current and two voltage inputs |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately |
+| **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
+| **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers report one |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
 A module that stops answering makes its entities unavailable after three failed polls and brings them
 back by itself when it answers again.
+
+### Temperature range and the sensor type
+
+Every documented temperature range is its own model: PT21A01/PT22B01 and PTDNC04 have A
+(−40…+220 °C) and B (−40…+500 °C), PTA9B01 has A (−20…+400 °C) and B (−20…+220 °C). The range is part
+of the model name the wizard shows, so the user picks the profile that matches the marking on the
+board. PTDNC04 additionally declares the sensor type as a hardware variant: `PT100` or `PT1000`, also
+read from the marking.
+
+The limits live on the analog channel, so any channel that declares them — temperature, current or
+voltage — carries `nominal_min`, `nominal_max` and `out_of_range` as state attributes. The flag is a
+hint, not a diagnosis: an open or shorted input is clamped by the firmware to one edge (about −45 °C on
+PT1000, −41…−49 °C on PT100), so those states look like a real temperature outside the range and the
+integration does not claim to tell them apart. The entity stays available, the value is shown as it is,
+and no repair is raised.
+
+The B ranges are documented by the manufacturer but were not measured on a live module, unlike A.
+
+The B ranges are documented by the manufacturer but were not measured on a live module, unlike A.
 
 `docs/entities.md` has the full map from the profile to the entities and the identifiers.
 
@@ -154,17 +201,19 @@ back before the cycle, or because the entry was reconfigured afterwards.
 ## Data updates
 
 `local_polling`, owned by the coordinator: the two state masks every 5 seconds, and on a model that
-declares analogue channels their block on the same poll; the settings block on the first poll and then
-every 12th poll (about a minute); the readable corrections with every poll, so their numbers show what
-the device stored rather than what was written. A settings write is followed by a read-back, so a
-module that acknowledges a write but keeps another value is reported instead of pretending success.
+declares analogue channels their block on the same poll — that is the whole poll of a PT100 reader,
+which has no digital state; the settings block on the first poll and then every 12th poll (about a
+minute); the readable corrections with every poll, so their numbers show what the device stored rather
+than what was written. A settings write is followed by a read-back, so a module that acknowledges a
+write but keeps another value is reported instead of pretending success.
 
 Three failed polls in a row make the entities unavailable with one warning in the log; the first
 successful poll after that logs one line and brings them back. A single lost frame is retried quietly. A
 failed settings read is not an outage: the state came through, so the module is alive.
 
 A failed analogue read is not an outage either: the relays and inputs still show their state, and only
-the analogue and correction entities go unavailable until the channels answer again.
+the analogue, temperature and correction entities go unavailable until the channels answer again. A
+temperature reader stays loaded and returns its values with the next successful poll.
 
 ## Known limitations
 
@@ -181,10 +230,22 @@ the analogue and correction entities go unavailable until the channels answer ag
 - **R4D7G04 does not report a product ID.** The wizard cannot use it to confirm the model, so it reads
   the state of the only model the family declares and goes straight to the entry; the model is stored in
   the entry, not read from the device.
-- **The address is set by switches on this family.** The field does not appear in the bus-settings dialog;
-  a family that writes the address will show it.
-- **The address range is 1–63.** That is what the six switches and the documentation give; the integration
-  rejects anything outside it before a frame is sent.
+- **The B temperature range is documented, not measured.** Only version A was on the bench; the range
+  is shown as the nominal one, but no claim is made about how version B reports an open or shorted
+  sensor.
+- **An open or shorted sensor is not distinguishable by the value.** Both are clamped to the same edge
+  of the measurable window, so `out_of_range` says "outside the nominal range", not "broken sensor".
+- **The PT100 readers are not calibrated from Home Assistant.** Their absolute or offset corrections and
+  the multi-point calibration are write-only registers with no read-back, and setting them needs its own
+  conversation about the reference points. The integration exposes the measurements and the unit and
+  resolution settings, not the calibration.
+- **PTA9B01 and its clone have no parity, relation or answer-delay register.** The parity field does not
+  appear in the bus-settings dialog, and those entities are not created; the link is fixed at 8N1.
+- **The address is set by switches on the 10IOAXX family.** The field does not appear in the
+  bus-settings dialog; a family that writes the address shows it.
+- **The address range is 1–63 on 10IOAXX.** That is what the six switches and the documentation give; the
+  integration rejects anything outside it before a frame is sent. The other families take 1–247 or
+  1–254, as their profile says.
 
 ## Troubleshooting
 
@@ -196,6 +257,8 @@ the analogue and correction entities go unavailable until the channels answer ag
 | Relays switch on their own | The input-output relation. Set it to *Not related* in the device card. |
 | The bus settings dialog says the module stores other values | The write was stored; switch the module off and on, then run **Reconfigure** with the new values. |
 | Entities are unavailable | Three polls failed. Check the log line with the module name; the entities return by themselves. |
+| A temperature sensor is unavailable while the entry works | The analogue block did not answer on the last poll; the sensors return with the next one. |
+| The resistance sensor is missing | It ships disabled: enable it in the entity settings when calibration or diagnostics need it. |
 | Error texts show translation keys instead of sentences | The frontend caches translations: reload the page hard (Ctrl+F5), and after an update restart Home Assistant. |
 | Need more detail in the log | The integration logs under `custom_components.eletechsup`, the protocol library under `eletechsup_modbus_library`, the Modbus backend under `modbus_connection` and `tmodbus`. |
 

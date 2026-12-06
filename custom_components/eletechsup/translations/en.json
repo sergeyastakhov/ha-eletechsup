@@ -54,7 +54,7 @@
         },
         "data_description": {
           "model": "Model of the module. Change it when a compatible module reports an unknown product ID.",
-          "variant": "Hardware variant of this model; it decides how the registers are read."
+          "variant": "Hardware variant of this model. Read the marking on the board: the module does not report it, and it decides the register map or the sensor type."
         }
       },
       "reconfigure": {
@@ -104,6 +104,9 @@
       "correction": {
         "name": "Correction {channel}"
       },
+      "restart_timeout": {
+        "name": "Restart timeout"
+      },
       "return_time": {
         "name": "Answer delay"
       }
@@ -118,6 +121,20 @@
           "momentary": "Momentary",
           "interlocking_pair": "Interlocking pairs",
           "output_follows_input": "Output follows input"
+        }
+      },
+      "temperature_resolution": {
+        "name": "Temperature resolution",
+        "state": {
+          "0_1": "0.1 °C",
+          "0_01": "0.01 °C"
+        }
+      },
+      "temperature_unit": {
+        "name": "Temperature unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
         }
       }
     },
@@ -153,6 +170,18 @@
       },
       "product_id": {
         "name": "Product ID"
+      },
+      "resistance": {
+        "name": "Resistance"
+      },
+      "resistance_channel": {
+        "name": "Resistance {channel}"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "temperature_channel": {
+        "name": "Temperature {channel}"
       }
     },
     "switch": {
@@ -182,6 +211,9 @@
     },
     "library_error": {
       "message": "The device library failed while talking to the module."
+    },
+    "variant_required": {
+      "message": "The model {model} needs a hardware variant, and this entry has none. Delete the entry and add the module again."
     }
   },
   "issues": {

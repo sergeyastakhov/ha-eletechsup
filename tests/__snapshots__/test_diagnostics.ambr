@@ -40,7 +40,10 @@
       'parity': 'NONE',
       'product_id': 1008,
       'relation': 'UNRELATED',
+      'resolution': None,
       'return_time_ms': 0,
+      'temperature_unit': None,
+      'timeout_seconds': None,
     }),
     'state': dict({
       'inputs_mask': 0,

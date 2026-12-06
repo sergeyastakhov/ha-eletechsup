@@ -33,6 +33,8 @@ async def async_setup_entry(
     entities: list[NumberEntity] = []
     if hasattr(settings, "return_time"):
         entities.append(EletechsupReturnTime(coordinator))
+    if hasattr(settings, "timeout"):
+        entities.append(EletechsupRestartTimeout(coordinator))
     if device.profile.family.correction_readback and device.corrections is not None:
         entities.extend(
             EletechsupCorrection(coordinator, channel)
@@ -78,6 +80,39 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Write the delay; the library converts the family's steps."""
         await self.coordinator.async_set_return_time(round(value))
+
+
+class EletechsupRestartTimeout(EletechsupEntity, NumberEntity):
+    """How long PTDNC04 waits for the bus before restarting, in seconds.
+
+    ``0`` switches the restart off, so the device keeps waiting for a master
+    instead of rebooting into a silent line. Disabled by default: it matters to
+    the few who share a line with a master that pauses.
+    """
+
+    _attr_translation_key = "restart_timeout"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_native_min_value = 0
+    _attr_native_max_value = 0xFFFF
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+        """Bind the entity to the settings block of the module."""
+        super().__init__(coordinator, "restart_timeout")
+
+    @property
+    def native_value(self) -> float | None:
+        """The timeout from the last settings read, in seconds."""
+        value = getattr(self.coordinator.device.settings, "timeout", None)
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write the timeout; the coordinator confirms it by reading it back."""
+        await self.coordinator.async_set_restart_timeout(round(value))
 
 
 class EletechsupCorrection(EletechsupEntity, NumberEntity):
