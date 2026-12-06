@@ -156,7 +156,7 @@ async def test_a_family_without_product_id_skips_the_model_step(hass: HomeAssist
         pytest.param(ModbusTimeoutError(), "cannot_connect", id="no-answer"),
         pytest.param(
             ModbusExceptionError(2, "illegal data address"),
-            "device_refused_read",
+            "device_refused_check",
             id="refused-read",
         ),
     ],

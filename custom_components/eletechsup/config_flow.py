@@ -418,7 +418,12 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             error, extra = self._link_error(data)
         except ModbusExceptionError as err:
             _LOGGER.debug("the device at %s refused the read: %s", create_unique_id(data), err)
-            error = "device_refused_read"
+            if family.has_product_id:
+                error = "device_refused_read"
+            else:
+                error = "device_refused_check"
+                register = "unknown" if err.block is None else f"0x{err.block.address:04X}"
+                extra = {"register": register}
         except ModbusError as err:
             _LOGGER.debug("no answer from %s: %s", create_unique_id(data), err)
             error = "cannot_connect"

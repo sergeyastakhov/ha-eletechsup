@@ -83,6 +83,7 @@
     "error": {
       "cannot_connect": "Модуль не ответил на {link}, адрес {address}. Проверьте адрес, проводку и параметры шины.",
       "device_refused_read": "Устройство на {link}, адрес {address}, ответило отказом на чтение Product ID. Это не похоже на поддерживаемый модуль.",
+      "device_refused_check": "Устройство на {link}, адрес {address}, ответило отказом на проверочное чтение регистра {register}. Проверьте выбранное семейство, адрес и параметры связи: это не похоже на выбранное семейство.",
       "cannot_open_link": "Не удалось открыть {link}. Порт может быть занят другой программой или недоступен по правам.",
       "port_missing": "Устройства по пути {link} нет. Проверьте порт и кабель.",
       "port_held_elsewhere": "{link} уже открыт как {held}. Используйте этот порт, а не второе имя того же устройства.",
@@ -140,10 +141,32 @@
     },
     "sensor": {
       "analog_current": {
-        "name": "Ток {channel}"
+        "name": "Ток {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Номинальный минимум"
+          },
+          "nominal_max": {
+            "name": "Номинальный максимум"
+          },
+          "out_of_range": {
+            "name": "Вне диапазона"
+          }
+        }
       },
       "analog_voltage": {
-        "name": "Напряжение {channel}"
+        "name": "Напряжение {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Номинальный минимум"
+          },
+          "nominal_max": {
+            "name": "Номинальный максимум"
+          },
+          "out_of_range": {
+            "name": "Вне диапазона"
+          }
+        }
       },
       "auto_report": {
         "name": "Период автоотчёта"
@@ -178,10 +201,32 @@
         "name": "Сопротивление {channel}"
       },
       "temperature": {
-        "name": "Температура"
+        "name": "Температура",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Номинальный минимум"
+          },
+          "nominal_max": {
+            "name": "Номинальный максимум"
+          },
+          "out_of_range": {
+            "name": "Вне диапазона"
+          }
+        }
       },
       "temperature_channel": {
-        "name": "Температура {channel}"
+        "name": "Температура {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Номинальный минимум"
+          },
+          "nominal_max": {
+            "name": "Номинальный максимум"
+          },
+          "out_of_range": {
+            "name": "Вне диапазона"
+          }
+        }
       }
     },
     "switch": {

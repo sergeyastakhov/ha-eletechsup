@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from modbus_connection import ModbusTimeoutError
+from modbus_connection import ModbusExceptionError, ModbusTimeoutError, ReadBlock
 from modbus_connection.mock import MockModbusConnection
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -478,6 +478,34 @@ async def test_the_diagnostics_carry_the_temperature_settings(
     assert settings["temperature_unit"] is None
     assert diagnostics["model"] == PTDNC04_MODEL
     assert diagnostics["variant"] == "PT100"
+
+
+async def test_a_family_without_product_id_reports_a_check_refusal(
+    hass: HomeAssistant,
+) -> None:
+    """The refusal names the verification read, not a Product ID the family lacks."""
+    with patch(
+        "custom_components.eletechsup.config_flow.async_check_family",
+        new_callable=AsyncMock,
+        side_effect=ModbusExceptionError(
+            2,
+            "illegal data address",
+            block=ReadBlock(space="holding", address=0x0020, count=1),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_FAMILY: PT21A01, CONF_TYPE: "tcp"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "device_refused_check"}
+    assert result["description_placeholders"]["register"] == "0x0020"
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 async def test_a_single_model_without_hardware_choices_skips_the_model_step(

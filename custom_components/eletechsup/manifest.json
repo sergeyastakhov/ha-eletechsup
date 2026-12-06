@@ -13,5 +13,5 @@
   "loggers": ["eletechsup_modbus_library", "modbus_connection", "tmodbus"],
   "quality_scale": "bronze",
   "requirements": ["eletechsup-modbus-library==0.8.0"],
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

@@ -83,6 +83,7 @@
     "error": {
       "cannot_connect": "The module did not answer at {link}, address {address}. Check the address, the wiring and the bus settings.",
       "device_refused_read": "A device answered at {link}, address {address}, but refused to read the product ID. This does not look like a supported module.",
+      "device_refused_check": "A device answered at {link}, address {address}, but refused the verification read of register {register}. Check the selected family, the address and the bus settings; this does not look like the selected family.",
       "cannot_open_link": "Could not open {link}. Another program may hold it, or the user lacks permission.",
       "port_missing": "There is no device at {link}. Check the port and the cable.",
       "port_held_elsewhere": "{link} is already open as {held}. Use that port instead of a second name for it.",
@@ -140,10 +141,32 @@
     },
     "sensor": {
       "analog_current": {
-        "name": "Current {channel}"
+        "name": "Current {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Nominal minimum"
+          },
+          "nominal_max": {
+            "name": "Nominal maximum"
+          },
+          "out_of_range": {
+            "name": "Out of range"
+          }
+        }
       },
       "analog_voltage": {
-        "name": "Voltage {channel}"
+        "name": "Voltage {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Nominal minimum"
+          },
+          "nominal_max": {
+            "name": "Nominal maximum"
+          },
+          "out_of_range": {
+            "name": "Out of range"
+          }
+        }
       },
       "auto_report": {
         "name": "Auto-report period"
@@ -178,10 +201,32 @@
         "name": "Resistance {channel}"
       },
       "temperature": {
-        "name": "Temperature"
+        "name": "Temperature",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Nominal minimum"
+          },
+          "nominal_max": {
+            "name": "Nominal maximum"
+          },
+          "out_of_range": {
+            "name": "Out of range"
+          }
+        }
       },
       "temperature_channel": {
-        "name": "Temperature {channel}"
+        "name": "Temperature {channel}",
+        "state_attributes": {
+          "nominal_min": {
+            "name": "Nominal minimum"
+          },
+          "nominal_max": {
+            "name": "Nominal maximum"
+          },
+          "out_of_range": {
+            "name": "Out of range"
+          }
+        }
       }
     },
     "switch": {

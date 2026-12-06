@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 from scripts.check_translations import compare, flatten, placeholders
 
 ROOT = Path(__file__).resolve().parents[1]
+ANALOG_KEYS = ("analog_current", "analog_voltage", "temperature", "temperature_channel")
+LIMIT_ATTRIBUTES = ("nominal_min", "nominal_max", "out_of_range")
 
 
 def test_repository_translations_match() -> None:
@@ -47,3 +50,19 @@ def test_compare_reports_missing_extra_and_placeholders() -> None:
 def test_placeholders_ignore_text_around_them() -> None:
     """Only the braces matter, not the surrounding words."""
     assert placeholders("Relay {channel} of {count}") == {"channel", "count"}
+
+
+def test_analog_attribute_labels_are_translated() -> None:
+    """The limit attributes carry a label in every language, while keys stay stable."""
+    for name in ("strings.json", "translations/en.json", "translations/ru.json"):
+        tree = json.loads((ROOT / "custom_components/eletechsup" / name).read_text("utf-8"))
+        for key in ANALOG_KEYS:
+            attributes = tree["entity"]["sensor"][key]["state_attributes"]
+            assert tuple(attributes) == LIMIT_ATTRIBUTES
+
+    russian = json.loads(
+        (ROOT / "custom_components/eletechsup/translations/ru.json").read_text("utf-8")
+    )
+    labels = russian["entity"]["sensor"]["temperature"]["state_attributes"]
+    assert labels["nominal_min"]["name"] == "Номинальный минимум"
+    assert labels["out_of_range"]["name"] == "Вне диапазона"
