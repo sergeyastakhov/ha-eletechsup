@@ -15,6 +15,7 @@ from eletechsup_modbus_library import (
     require_profile,
 )
 from homeassistant.config_entries import (
+    SOURCE_USER,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -255,7 +256,9 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                 # entry still carries the value, because the port parameters and
                 # the unique id are built from it.
                 data.setdefault(CONF_PARITY, DEFAULT_PARITY)
-            await self.async_set_unique_id(create_unique_id(data))
+            unique_id = create_unique_id(data)
+            self._abort_stale_flows(unique_id)
+            await self.async_set_unique_id(unique_id)
             self._abort_if_unique_id_configured()
             errors, placeholders = await self._async_check(data)
             if not errors:
@@ -309,6 +312,23 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         if chosen.variants:
             data[CONF_VARIANT] = user_input[CONF_VARIANT]
         return self._create_entry(chosen, data)
+
+    def _abort_stale_flows(self, unique_id: str) -> None:
+        """Drop an unfinished flow for the same device left in the manager.
+
+        A flow survives a browser reload. When the retry submits the same link,
+        ``async_set_unique_id`` would find that flow and abort the new one with
+        ``already_in_progress``, leaving no way to continue without a restart.
+        """
+        for progress in self.hass.config_entries.flow.async_progress_by_handler(
+            self.handler, include_uninitialized=True
+        ):
+            if progress["flow_id"] == self.flow_id:
+                continue
+            if progress["context"].get("source") != SOURCE_USER:
+                continue
+            if progress["context"].get("unique_id") == unique_id:
+                self.hass.config_entries.flow.async_abort(progress["flow_id"])
 
     def _create_entry(
         self,

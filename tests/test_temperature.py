@@ -508,6 +508,67 @@ async def test_a_family_without_product_id_reports_a_check_refusal(
     assert not hass.config_entries.async_entries(DOMAIN)
 
 
+async def test_a_stale_link_flow_does_not_block_a_retry(hass: HomeAssistant) -> None:
+    """A failed attempt left in the flow manager is replaced by the retry."""
+    with patch(
+        "custom_components.eletechsup.config_flow.async_check_family",
+        new_callable=AsyncMock,
+        side_effect=[ModbusExceptionError(2, "illegal data address"), None],
+    ):
+        first = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        first = await hass.config_entries.flow.async_configure(
+            first["flow_id"], {CONF_FAMILY: PTA9B01_CLONE, CONF_TYPE: "tcp"}
+        )
+        first = await hass.config_entries.flow.async_configure(
+            first["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
+        )
+        assert first["type"] is FlowResultType.FORM
+
+        second = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        second = await hass.config_entries.flow.async_configure(
+            second["flow_id"], {CONF_FAMILY: PTA9B01_CLONE, CONF_TYPE: "tcp"}
+        )
+        second = await hass.config_entries.flow.async_configure(
+            second["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
+        )
+
+    assert second["type"] is FlowResultType.CREATE_ENTRY
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_a_stale_flow_for_another_link_survives(hass: HomeAssistant) -> None:
+    """A flow for another port is a different device and must not be aborted."""
+    with patch(
+        "custom_components.eletechsup.config_flow.async_check_family",
+        new_callable=AsyncMock,
+        side_effect=[ModbusExceptionError(2, "illegal data address"), None],
+    ):
+        first = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        first = await hass.config_entries.flow.async_configure(
+            first["flow_id"], {CONF_FAMILY: PTA9B01_CLONE, CONF_TYPE: "tcp"}
+        )
+        first = await hass.config_entries.flow.async_configure(
+            first["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
+        )
+        assert first["type"] is FlowResultType.FORM
+
+        second = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        second = await hass.config_entries.flow.async_configure(
+            second["flow_id"], {CONF_FAMILY: PTA9B01_CLONE, CONF_TYPE: "tcp"}
+        )
+        second = await hass.config_entries.flow.async_configure(
+            second["flow_id"],
+            {CONF_HOST: "192.168.1.50", CONF_PORT: 503, CONF_UNIT_ID: 1},
+        )
+
+    assert second["type"] is FlowResultType.CREATE_ENTRY
+    progress = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert first["flow_id"] in {flow["flow_id"] for flow in progress}
+
+
 async def test_a_single_model_without_hardware_choices_skips_the_model_step(
     hass: HomeAssistant,
 ) -> None:
