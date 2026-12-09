@@ -87,6 +87,7 @@ PLATFORMS: Final[list[Platform]] = [
 SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
     "10ioaxx",
     "r4d7g04",
+    "n4via02",
     "pt21a01",
     "pta9b01",
     "pta9b01_clone",

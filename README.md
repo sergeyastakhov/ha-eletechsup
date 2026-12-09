@@ -2,8 +2,9 @@
 
 Home Assistant integration for Eletechsup RS485 modules: relays, dry-contact inputs and PT100 readers on
 one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
-adds three analog channels alongside its four relays and two inputs; PT21A01/PT22B01, PTDNC04 and
-PTA9B01 measure temperature and resistance instead.
+adds three analog channels alongside its four relays and two inputs; the N4VIA02 measures voltage and
+current on two channels; PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance
+instead.
 
 The integration turns the module into switches, binary sensors, temperature sensors and analog
 sensors, exposes the settings that change what the module does (the input-output relation, the answer
@@ -12,8 +13,8 @@ something goes wrong. It never opens the port itself: the connection belongs to 
 [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
 line share a single connection.
 
-**Status: 0.2.0.** The release covers the **10IOAXX**, **R4D7G04**, **PT21A01/PT22B01**, **PTDNC04**
-and **PTA9B01** families, the last one plus its unmarked clone.
+**Status: 0.3.0.** The release covers the **10IOAXX**, **R4D7G04**, **N4VIA02**,
+**PT21A01/PT22B01**, **PTDNC04** and **PTA9B01** families, the last one plus its unmarked clone.
 
 ## Supported devices
 
@@ -25,14 +26,21 @@ and **PTA9B01** families, the last one plus its unmarked clone.
 | 10IOA08 | 8 | 8 | — | 1008 |
 | 10IOA12 | 12 | 12 | — | 1012 |
 | R4D7G04 | 2 | 4 | 1 current, 2 voltage | — |
+| N4VIA02 1 A | — | — | 2 current (0–1 A), 2 voltage (0–30 V) | — |
+| N4VIA02 2 A | — | — | 2 current (0–2 A), 2 voltage (0–30 V) | — |
+| N4VIA02 5 A | — | — | 2 current (0–5 A), 2 voltage (0–30 V) | — |
 | PT21A01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PT22B01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PTDNC04 A / B | — | — | 4 temperature, 4 resistance | — |
 | PTA9B01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PTA9B01 clone | — | — | 1 temperature, 1 resistance | — |
 
-R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V. The
-PT100 readers measure temperature (°C or °F on PT21A01/PT22B01) and the resistance of the sensor; the
+R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V.
+N4VIA02 is a measurement-only module: each of its two channels measures current and voltage, so the
+entry has four analog sensors and no relays or inputs. Its current range is a model (`N4VIA02 1 A`,
+`2 A`, `5 A`) chosen by the marking on the module; the shunt value and the jumper are only an
+undocumented fallback for a worn-off marking. The PT100 readers measure temperature (°C or °F on
+PT21A01/PT22B01) and the resistance of the sensor; the
 resistance is disabled by default because it is a calibration and diagnostics value rather than the
 point of the device. PTDNC04 measures four channels and switches its resolution between 0.1 °C and
 0.01 °C. None of these families has a Product ID register, so the model is confirmed in the wizard
@@ -121,11 +129,12 @@ with the only model the family declares.
 | **Restart timeout** | `number`, seconds | configuration, **disabled by default**, PTDNC04 only: how long the module waits for the bus before rebooting; 0 switches the restart off |
 | **Temperature unit** | `select`, °C or °F | configuration, PT21A01/PT22B01 only; the temperature sensor follows the setting and its value is not converted twice |
 | **Temperature resolution** | `select`, 0.1 or 0.01 °C | configuration, PTDNC04 only; the temperature sensors show the digits the setting justifies, resistance stays at 0.1 Ω |
-| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; the coefficient the module applies to its own measurement, 1000 meaning 1:1, readable back |
+| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; only for a family whose correction is readable back (R4D7G04), 1000 meaning 1:1 |
 | **Current I1**, **Voltage V1**, **Voltage V2** | `sensor`, mA and V | the analogue channels the model declares: R4D7G04 has one current and two voltage inputs |
+| **Current I1-/O1-**, **Current I2-/O2-**, **Voltage I1±**, **Voltage I2±** | `sensor`, mA and V | N4VIA02's two channels, all enabled by default; the current limit follows the model (1, 2 or 5 A) |
 | **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
 | **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers report one |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers and N4VIA02 report one, and N4VIA02 has no Product ID sensor |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
@@ -213,7 +222,10 @@ failed settings read is not an outage: the state came through, so the module is 
 
 A failed analogue read is not an outage either: the relays and inputs still show their state, and only
 the analogue, temperature and correction entities go unavailable until the channels answer again. A
-temperature reader stays loaded and returns its values with the next successful poll.
+temperature reader stays loaded and returns its values with the next successful poll. A
+measurement-only family has no digital state, so its analogue poll is the liveness check: one failed
+read hides the sensors, three failed polls in a row mark the entry unavailable, and the first
+successful poll brings both back.
 
 ## Known limitations
 
@@ -239,6 +251,10 @@ temperature reader stays loaded and returns its values with the next successful 
   the multi-point calibration are write-only registers with no read-back, and setting them needs its own
   conversation about the reference points. The integration exposes the measurements and the unit and
   resolution settings, not the calibration.
+- **N4VIA02 calibration is not exposed either.** Its current and voltage corrections are write-only,
+  and a wrong value spoils the channel; the integration shows the four measurements and the settings.
+  The current range is chosen by the model marking on the module; the shunt value and the jumper are
+  only an undocumented fallback and may change with a new batch.
 - **PTA9B01 and its clone have no parity, relation or answer-delay register.** The parity field does not
   appear in the bus-settings dialog, and those entities are not created; the link is fixed at 8N1.
 - **The address is set by switches on the 10IOAXX family.** The field does not appear in the

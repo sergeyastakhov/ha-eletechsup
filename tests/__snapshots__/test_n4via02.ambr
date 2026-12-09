@@ -1,0 +1,55 @@
+# serializer version: 1
+# name: test_diagnostics_are_snapshotted
+  dict({
+    'entry': dict({
+      'family': 'n4via02',
+      'host': '192.168.1.50',
+      'model': 'N4VIA02 2 A',
+      'port': 502,
+      'type': 'tcp',
+      'unit_id': 1,
+    }),
+    'entry_title': 'N4VIA02 2 A (192.168.1.50:502 #1)',
+    'family': 'n4via02',
+    'last_error': None,
+    'model': 'N4VIA02 2 A',
+    'profile': 'N4VIA02 two-channel voltage and current meter, 0-2 A',
+    'raw': dict({
+      'holding': dict({
+        0: 1000,
+        1: 500,
+        32: 1200,
+        33: 2400,
+        64: 0,
+        65: 0,
+        96: 0,
+        97: 0,
+        250: 0,
+        251: 0,
+        252: 0,
+        253: 1,
+        254: 3,
+        255: 0,
+      }),
+    }),
+    'settings': dict({
+      'auto_report_ai_seconds': None,
+      'auto_report_di_seconds': None,
+      'auto_report_seconds': 0,
+      'baudrate': 9600,
+      'bus_address': 1,
+      'parity': 'NONE',
+      'product_id': None,
+      'relation': None,
+      'resolution': None,
+      'return_time_ms': 0,
+      'temperature_unit': None,
+      'timeout_seconds': None,
+    }),
+    'state': dict({
+      'inputs_mask': None,
+      'outputs_mask': None,
+    }),
+    'variant': None,
+  })
+# ---

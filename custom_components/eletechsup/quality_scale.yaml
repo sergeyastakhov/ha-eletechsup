@@ -4,7 +4,7 @@ rules:
     comment: The integration registers no actions; it polls the module and writes entities only.
   appropriate-polling:
     status: done
-    comment: The state and the analog block are polled every 5 seconds, the settings once a minute, both documented.
+    comment: The state and the analog block are polled every 5 seconds, the settings once a minute; for a measurement-only family the analog block is the liveness poll.
   brands:
     status: done
     comment: brand/icon.png and brand/logo.png ship inside the integration.
@@ -99,7 +99,7 @@ rules:
     comment: Nothing is discovered, so there is no discovery info to update.
   docs-data-update:
     status: done
-    comment: The README documents the poll cadence, the analog block, the failed-poll threshold and the settings cadence.
+    comment: The README documents the poll cadence, the analog block, the failed-poll threshold, the settings cadence and the analog-only liveness rule.
   docs-examples:
     status: todo
     comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
@@ -108,10 +108,10 @@ rules:
     comment: The README lists the slow firmware, the pulse visibility, the read-only delay register, the missing Product ID and the absent calibration.
   docs-supported-devices:
     status: done
-    comment: The README has the model table with Product IDs, analog channels, hardware variants and the catalogue article note.
+    comment: The README has the model table with Product IDs, analog channels, the N4VIA02 marking rule, hardware variants and the catalogue article note.
   docs-supported-functions:
     status: done
-    comment: The README describes the entities, the relation modes, the temperature unit and resolution, the bus settings and the nominal range attributes.
+    comment: The README describes the entities, the relation modes, the four N4VIA02 channels, the temperature unit and resolution, the bus settings and the nominal range attributes.
   docs-troubleshooting:
     status: done
     comment: The README has a symptom table, from a busy port to the stale translation cache.
