@@ -129,9 +129,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         """
         if self.device.state is None:
             if self.device.profile.analog_inputs:
-                if not await self._async_poll_liveness(
-                    self.device.async_update_analog, analog=True
-                ):
+                if not await self._async_poll_analog_liveness():
                     return
             else:
                 self._saw_state = True
@@ -143,24 +141,29 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         await self._async_update_corrections()
         await self._async_update_settings()
 
+    async def _async_poll_analog_liveness(self) -> bool:
+        """Poll the analog block as the liveness check and keep ``analog_ok`` in step."""
+        try:
+            alive = await self._async_poll_liveness(self.device.async_update_analog)
+        except UpdateFailed:
+            self.analog_ok = False
+            raise
+        self.analog_ok = alive
+        return alive
+
     async def _async_poll_liveness(
         self,
         read: Callable[[], Awaitable[None]],
-        *,
-        analog: bool = False,
     ) -> bool:
         """Poll the block that proves the module is alive, counting failures.
 
         Returns ``False`` while a failure is still inside the tolerated window;
         the caller stops the cycle there. Raises ``UpdateFailed`` once the
-        threshold is reached, which marks the entry unavailable. ``analog``
-        additionally tracks whether the analog entities have fresh values.
+        threshold is reached, which marks the entry unavailable.
         """
         try:
             await read()
         except ModbusError as err:
-            if analog:
-                self.analog_ok = False
             self.last_error = f"{type(err).__name__}: {err}"
             self._failures += 1
             if self._failures < MAX_CONSECUTIVE_FAILURES and self._saw_state:
@@ -175,8 +178,6 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
                 _LOGGER.info("%s: module is answering again", self.name)
                 self._unavailable_logged = False
         self._saw_state = True
-        if analog:
-            self.analog_ok = True
         return True
 
     async def _async_update_analog(self) -> None:
