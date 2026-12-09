@@ -34,6 +34,8 @@ from .const import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from eletechsup_modbus_library import EletechsupDevice
     from homeassistant.config_entries import ConfigEntry
 
@@ -119,53 +121,51 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self.last_error: str | None = None
 
     async def _async_update_data(self) -> None:
-        """Read the state, tolerating a single lost frame.
+        """Read the block that proves the module is alive, then the slow blocks.
 
         A measurement-only family has no state block: its analog poll is the
         proof that the module is alive, so a dead module is not hidden behind an
         empty successful state read.
         """
         if self.device.state is None:
-            await self._async_update_analog_liveness()
-            await self._async_update_corrections()
-            await self._async_update_settings()
-            return
-        try:
-            await self.device.async_update_state()
-        except ModbusError as err:
-            self.last_error = f"{type(err).__name__}: {err}"
-            self._failures += 1
-            if self._failures < MAX_CONSECUTIVE_FAILURES and self._saw_state:
-                _LOGGER.debug("%s: poll %s failed, retrying: %s", self.name, self._failures, err)
+            if self.device.profile.analog_inputs:
+                if not await self._async_poll_liveness(
+                    self.device.async_update_analog, analog=True
+                ):
+                    return
+            else:
+                self._saw_state = True
+                self.analog_ok = True
+        else:
+            if not await self._async_poll_liveness(self.device.async_update_state):
                 return
-            self._log_unavailable()
-            message = f"cannot read {self.name}"
-            raise UpdateFailed(message) from err
-        if self._failures:
-            self._failures = 0
-            if self._unavailable_logged:
-                _LOGGER.info("%s: module is answering again", self.name)
-                self._unavailable_logged = False
-        self._saw_state = True
-        await self._async_update_analog()
+            await self._async_update_analog()
         await self._async_update_corrections()
         await self._async_update_settings()
 
-    async def _async_update_analog_liveness(self) -> None:
-        """Read the only block a measurement-only family has, as the liveness check."""
-        if not self.device.profile.analog_inputs:
-            self._saw_state = True
-            self.analog_ok = True
-            return
+    async def _async_poll_liveness(
+        self,
+        read: Callable[[], Awaitable[None]],
+        *,
+        analog: bool = False,
+    ) -> bool:
+        """Poll the block that proves the module is alive, counting failures.
+
+        Returns ``False`` while a failure is still inside the tolerated window;
+        the caller stops the cycle there. Raises ``UpdateFailed`` once the
+        threshold is reached, which marks the entry unavailable. ``analog``
+        additionally tracks whether the analog entities have fresh values.
+        """
         try:
-            await self.device.async_update_analog()
+            await read()
         except ModbusError as err:
-            self.analog_ok = False
+            if analog:
+                self.analog_ok = False
             self.last_error = f"{type(err).__name__}: {err}"
             self._failures += 1
             if self._failures < MAX_CONSECUTIVE_FAILURES and self._saw_state:
                 _LOGGER.debug("%s: poll %s failed, retrying: %s", self.name, self._failures, err)
-                return
+                return False
             self._log_unavailable()
             message = f"cannot read {self.name}"
             raise UpdateFailed(message) from err
@@ -175,7 +175,9 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
                 _LOGGER.info("%s: module is answering again", self.name)
                 self._unavailable_logged = False
         self._saw_state = True
-        self.analog_ok = True
+        if analog:
+            self.analog_ok = True
+        return True
 
     async def _async_update_analog(self) -> None:
         """Read analog channels without turning their failure into an outage.
