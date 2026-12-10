@@ -355,11 +355,11 @@
   "services": {
     "send_digital_output_command": {
       "name": "Send digital output command",
-      "description": "Send a command to a relay. Momentary, interlock and delay change the relay without a state of their own; all_on and all_off affect every output.",
+      "description": "Send a command to a relay. Momentary pulse, interlock and on-for-delay change the relay without a state of their own; all on and all off affect every output.",
       "fields": {
         "channel": {
           "name": "Channel",
-          "description": "Relay number, counted from one. For all_on and all_off this is only the register that carries the global command; use 1 unless you have a reason."
+          "description": "Relay number, counted from one. For all on and all off this is only the register that carries the global command; use 1 unless you have a reason."
         },
         "command": {
           "name": "Command",
@@ -367,7 +367,7 @@
         },
         "delay_seconds": {
           "name": "Delay",
-          "description": "Seconds to keep the relay on; required only for delay, from 0 to 255."
+          "description": "Seconds to keep the relay on; required only for On for delay, from 0 to 255."
         }
       }
     }
