@@ -3,10 +3,14 @@ send_digital_output_command:
   description: >-
     Send a command to a relay. Momentary, interlock and delay change the relay
     without a state of their own; all_on and all_off affect every output.
-  target:
-    device:
-      integration: eletechsup
   fields:
+    device_id:
+      name: Device
+      description: The Eletechsup module to command.
+      required: true
+      selector:
+        device:
+          integration: eletechsup
     channel:
       name: Channel
       description: >-
@@ -27,14 +31,14 @@ send_digital_output_command:
           mode: dropdown
           translation_key: command
           options:
-            - on
-            - off
-            - toggle
-            - interlock
-            - momentary
-            - delay
-            - all_on
-            - all_off
+            - "on"
+            - "off"
+            - "toggle"
+            - "interlock"
+            - "momentary"
+            - "delay"
+            - "all_on"
+            - "all_off"
     delay_seconds:
       name: Delay
       description: Seconds to keep the relay on; required only for delay, from 0 to 255.

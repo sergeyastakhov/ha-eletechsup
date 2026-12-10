@@ -125,8 +125,7 @@ async def _call_command(hass: HomeAssistant, device_id: str, **data: Any) -> Non
     await hass.services.async_call(
         DOMAIN,
         SERVICE_SEND_DIGITAL_OUTPUT_COMMAND,
-        data,
-        target={"device_id": device_id},
+        {"device_id": device_id, **data},
         blocking=True,
     )
 

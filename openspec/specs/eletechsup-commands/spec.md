@@ -2,15 +2,17 @@
 
 ## Purpose
 
-Один action для команд цифровых выходов: target по устройству, канал, команда и задержка. Он
-покрывает momentary, interlock, delay и глобальные команды без отдельной сущности на каждый канал.
+Один action для команд цифровых выходов: обязательное поле `device_id` с device-селектором, канал,
+команда и задержка. Он покрывает momentary, interlock, delay и глобальные команды без отдельной
+сущности на каждый канал.
 
 ## Requirements
 
 ### Requirement: Action отправляет команду цифровому выходу
 
-Интеграция SHALL регистрировать action `eletechsup.send_digital_output_command` с `target` по
-устройству. Action SHALL принимать канал, команду и необязательную задержку. Допустимые команды:
+Интеграция SHALL регистрировать action `eletechsup.send_digital_output_command` с обязательным
+полем `device_id`, которое выбирается device-селектором интеграции. Action SHALL принимать канал,
+команду и необязательную задержку. Допустимые команды:
 `on`, `off`, `toggle`, `interlock`, `momentary`, `delay`, `all_on`, `all_off`.
 
 #### Scenario: Momentary на третьем реле
@@ -62,7 +64,7 @@ MUST NOT уходить ни одного кадра.
 
 #### Scenario: Несколько устройств
 
-- **WHEN** action вызван для области с двумя модулями Eletechsup
+- **WHEN** action вызван с двумя значениями `device_id`
 - **THEN** возвращается ошибка о необходимости выбрать одно устройство
 
 #### Scenario: Запись не загружена

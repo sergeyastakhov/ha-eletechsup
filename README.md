@@ -197,28 +197,27 @@ shows what the device reports and never assumes a default.
 
 ### `eletechsup.send_digital_output_command`
 
-Sends one command to a relay. The action is aimed at a device, not an entity, and the fields are:
+Sends one command to a relay. The device is chosen through a device selector, and the fields are:
 
 | Field | Meaning |
 |---|---|
+| `device_id` | the Eletechsup module, chosen with a device selector |
 | `channel` | relay number, counted from 1 on the board and in the UI |
 | `command` | `on`, `off`, `toggle`, `interlock`, `momentary`, `delay`, `all_on` or `all_off` |
 | `delay_seconds` | seconds the relay stays on; required only for `delay`, from 0 to 255 |
 
 ```yaml
 action: eletechsup.send_digital_output_command
-target:
-  device_id: 0123456789abcdef0123456789abcdef
 data:
+  device_id: 0123456789abcdef0123456789abcdef
   channel: 3
   command: momentary
 ```
 
 ```yaml
 action: eletechsup.send_digital_output_command
-target:
-  device_id: 0123456789abcdef0123456789abcdef
 data:
+  device_id: 0123456789abcdef0123456789abcdef
   channel: 1
   command: delay
   delay_seconds: 2
@@ -226,9 +225,8 @@ data:
 
 ```yaml
 action: eletechsup.send_digital_output_command
-target:
-  device_id: 0123456789abcdef0123456789abcdef
 data:
+  device_id: 0123456789abcdef0123456789abcdef
   channel: 1
   command: all_off
 ```
