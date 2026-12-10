@@ -2,19 +2,20 @@
 
 Home Assistant integration for Eletechsup RS485 modules: relays, dry-contact inputs and PT100 readers on
 one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
-adds three analog channels alongside its four relays and two inputs; the N4VIA02 measures voltage and
-current on two channels; PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance
-instead.
+adds three analog channels alongside its four relays and two inputs; the RYR family offers 4, 8, 16 or
+32 relays without inputs; the N4VIA02 measures voltage and current on two channels;
+PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance instead.
 
 The integration turns the module into switches, binary sensors, temperature sensors and analog
 sensors, exposes the settings that change what the module does (the input-output relation, the answer
-delay, the temperature unit and the analog corrections), and downloads a diagnostics file when
-something goes wrong. It never opens the port itself: the connection belongs to Home Assistant's own
+delay, the temperature unit and the analog corrections), sends relay commands through an action, and
+downloads a diagnostics file when something goes wrong. It never opens the port itself: the connection
+belongs to Home Assistant's own
 [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
 line share a single connection.
 
-**Status: 0.3.0.** The release covers the **10IOAXX**, **R4D7G04**, **N4VIA02**,
-**PT21A01/PT22B01**, **PTDNC04** and **PTA9B01** families, the last one plus its unmarked clone.
+**Status: 0.4.0.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**,
+**PT21A01/PT22B01**, **PTDNC04** and **PTA9B01**, the last one plus its unmarked clone.
 
 ## Supported devices
 
@@ -25,6 +26,10 @@ line share a single connection.
 | 10IOA04 | 4 | 4 | — | 1004 |
 | 10IOA08 | 8 | 8 | — | 1008 |
 | 10IOA12 | 12 | 12 | — | 1012 |
+| RYR404A | — | 4 | — | — |
+| RYR408B | — | 8 | — | — |
+| RYR416C | — | 16 | — | — |
+| RYR432D (documented, not bench-verified) | — | 32 | — | — |
 | R4D7G04 | 2 | 4 | 1 current, 2 voltage | — |
 | N4VIA02 1 A | — | — | 2 current (0–1 A), 2 voltage (0–30 V) | — |
 | N4VIA02 2 A | — | — | 2 current (0–2 A), 2 voltage (0–30 V) | — |
@@ -36,6 +41,10 @@ line share a single connection.
 | PTA9B01 clone | — | — | 1 temperature, 1 resistance | — |
 
 R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V.
+RYR is a relay-only family: RYR404A, RYR408B and RYR416C were checked on live modules, while RYR432D is
+documented but has not been on the bench. There is no Product ID, so the wizard asks for the marking;
+the model decides whether the entry gets 4, 8, 16 or 32 switches. The address and speed are set by DIP
+switches and are not writable from Home Assistant; parity remains writable.
 N4VIA02 is a measurement-only module: each of its two channels measures current and voltage, so the
 entry has four analog sensors and no relays or inputs. Its current range is a model (`N4VIA02 1 A`,
 `2 A`, `5 A`) chosen by the marking on the module; the shunt value and the jumper are only an
@@ -99,10 +108,11 @@ one with its own bus address.
    register, the wizard confirms the link another way and picks the model by hand if the family offers
    more than one. The step is skipped when there is nothing to choose: one model and no variant, or one
    variant, are applied automatically. Only a second range profile or a second variant keeps the step,
-   and then it asks only for what is still open. The list shows the documented ranges as separate
-   models (`PT21A01 A`, `PT21A01 B`); a hardware variant (the sensor type on PTDNC04) is asked only
-   when there are several. Neither is reported on the bus, so the wizard never guesses them: read the
-   marking on the board.
+   and then it asks only for what is still open. RYR is the relay-only exception: it offers four models
+   by marking, and the step says that RYR432D is documented but not bench-verified. The list shows the
+   documented ranges as separate models (`PT21A01 A`, `PT21A01 B`); a hardware variant (the sensor type
+   on PTDNC04) is asked only when there are several. Neither is reported on the bus, so the wizard never
+   guesses them: read the marking on the board.
 5. **Submit**: the entry is created and the entities appear.
 
 **Reconfigure** changes the link only (port or gateway, address). Use it after the module was moved to
@@ -116,16 +126,17 @@ maps to, and the profile decides how many channels the entities have. Reading it
 a module that is otherwise compatible. The manual choice exists for exactly that case, and the diagnostics
 file shows the chosen model next to the value the device reports, so a wrong pick is visible. R4D7G04
 has no Product ID register at all; the wizard verifies the link with an analog read and creates the entry
-with the only model the family declares.
+with the only model the family declares. RYR also has no Product ID: it verifies the five-register
+settings block and asks which of the four relay boards is on the desk.
 
 ## Entities
 
 | Entity | What it is | Notes |
 |---|---|---|
-| **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay |
+| **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
-| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on R4D7G04 |
+| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on RYR and R4D7G04 |
 | **Restart timeout** | `number`, seconds | configuration, **disabled by default**, PTDNC04 only: how long the module waits for the bus before rebooting; 0 switches the restart off |
 | **Temperature unit** | `select`, °C or °F | configuration, PT21A01/PT22B01 only; the temperature sensor follows the setting and its value is not converted twice |
 | **Temperature resolution** | `select`, 0.1 or 0.01 °C | configuration, PTDNC04 only; the temperature sensors show the digits the setting justifies, resistance stays at 0.1 Ω |
@@ -134,7 +145,7 @@ with the only model the family declares.
 | **Current I1-/O1-**, **Current I2-/O2-**, **Voltage I1±**, **Voltage I2±** | `sensor`, mA and V | N4VIA02's two channels, all enabled by default; the current limit follows the model (1, 2 or 5 A) |
 | **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
 | **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers and N4VIA02 report one, and N4VIA02 has no Product ID sensor |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers and N4VIA02 report one, and N4VIA02 has no Product ID sensor. RYR reports address, speed and parity only: it has no Product ID or auto-report |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
@@ -182,11 +193,60 @@ off after the next poll.
 The factory mode differs between batches — one reported "toggle", another "not related" — so the entity
 shows what the device reports and never assumes a default.
 
+## Actions
+
+### `eletechsup.send_digital_output_command`
+
+Sends one command to a relay. The action is aimed at a device, not an entity, and the fields are:
+
+| Field | Meaning |
+|---|---|
+| `channel` | relay number, counted from 1 on the board and in the UI |
+| `command` | `on`, `off`, `toggle`, `interlock`, `momentary`, `delay`, `all_on` or `all_off` |
+| `delay_seconds` | seconds the relay stays on; required only for `delay`, from 0 to 255 |
+
+```yaml
+action: eletechsup.send_digital_output_command
+target:
+  device_id: 0123456789abcdef0123456789abcdef
+data:
+  channel: 3
+  command: momentary
+```
+
+```yaml
+action: eletechsup.send_digital_output_command
+target:
+  device_id: 0123456789abcdef0123456789abcdef
+data:
+  channel: 1
+  command: delay
+  delay_seconds: 2
+```
+
+```yaml
+action: eletechsup.send_digital_output_command
+target:
+  device_id: 0123456789abcdef0123456789abcdef
+data:
+  channel: 1
+  command: all_off
+```
+
+`all_on` and `all_off` change every relay. The documentation addresses them to channel 1, but the
+firmware accepts them from any channel; `channel` is the register that carries the command, not the
+only relay that changes. `on`/`off` are included for completeness, while the switch remains the normal
+way to toggle a relay. The action does not create entities: after `toggle`, `interlock` or `delay`, the
+switch shows the result after the next poll.
+
 ## Bus settings and the power cycle
 
-**Configure** on the device card opens the bus settings: baud rate, parity and, on a family whose address
-is written rather than switched, the address. The fields show what the module reports, not what the entry
-says.
+**Configure** on the device card opens the bus settings: baud rate where the family writes it, parity
+where it has the register, and the address on a family whose address is written rather than switched.
+The fields show what the module reports, not what the entry says. RYR is the DIP-switch case: its
+speed and address are fixed on the board, so its dialog offers only parity. The connection step still
+asks for the speed because Home Assistant has to speak to the module at the speed the DIP switches set;
+that value is not written to the module.
 
 The write is behind a confirmation, because the module stores the new values immediately but keeps
 answering on the old ones until it is switched off and on again. After that power cycle this entry cannot
@@ -255,13 +315,22 @@ successful poll brings both back.
   and a wrong value spoils the channel; the integration shows the four measurements and the settings.
   The current range is chosen by the model marking on the module; the shunt value and the jumper are
   only an undocumented fallback and may change with a new batch.
+- **RYR432D is documented, not bench-verified.** Its 32-relay profile comes from the manufacturer's
+  documentation; RYR404A, RYR408B and RYR416C were checked on live modules.
+- **RYR speed and address are DIP switches.** The bus-settings dialog writes only parity; changing the
+  speed or address means changing the switches and then reconfiguring the entry. The connection step
+  still needs the speed the switches set.
+- **The command action is not a device-card control.** It is available under Actions and documented
+  here; the switch covers on and off, and the action covers momentary, interlock, delay and the global
+  commands without creating dozens of button entities.
 - **PTA9B01 and its clone have no parity, relation or answer-delay register.** The parity field does not
   appear in the bus-settings dialog, and those entities are not created; the link is fixed at 8N1.
-- **The address is set by switches on the 10IOAXX family.** The field does not appear in the
-  bus-settings dialog; a family that writes the address shows it.
-- **The address range is 1–63 on 10IOAXX.** That is what the six switches and the documentation give; the
-  integration rejects anything outside it before a frame is sent. The other families take 1–247 or
-  1–254, as their profile says.
+- **The address is set by switches on the 10IOAXX and RYR families.** The field does not appear in the
+  bus-settings dialog; a family that writes the address shows it. On RYR the speed is switched too, so
+  its dialog writes only parity.
+- **The address range is 1–63 on 10IOAXX and RYR.** That is what the switches and the documentation
+  give; the integration rejects anything outside it before a frame is sent. R4D7G04 takes 1–247,
+  PT21A01 1–254 and PTDNC04/PTA9B01 1–247, as their profile says.
 
 ## Troubleshooting
 

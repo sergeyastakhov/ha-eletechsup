@@ -1,7 +1,7 @@
 rules:
   action-setup:
-    status: exempt
-    comment: The integration registers no actions; it polls the module and writes entities only.
+    status: done
+    comment: send_digital_output_command is registered in async_setup and targets one device entry.
   appropriate-polling:
     status: done
     comment: The state and the analog block are polled every 5 seconds, the settings once a minute; for a measurement-only family the analog block is the liveness poll.
@@ -21,8 +21,8 @@ rules:
     status: done
     comment: The protocol lives in eletechsup-modbus-library on PyPI, pinned exactly in the manifest.
   docs-actions:
-    status: exempt
-    comment: No actions, so nothing to document.
+    status: done
+    comment: The README documents send_digital_output_command, its fields and examples.
   docs-conditions:
     status: exempt
     comment: The integration provides no conditions.
@@ -56,8 +56,8 @@ rules:
     status: done
     comment: The unique id is the link plus the bus address, so one module cannot be added twice.
   action-exceptions:
-    status: exempt
-    comment: No actions.
+    status: done
+    comment: Invalid channel, command and delay raise ServiceValidationError; device failures raise HomeAssistantError with translated text.
   config-entry-unloading:
     status: done
     comment: Platforms and repairs are released on unload; the shared connection stays with modbus.
@@ -105,13 +105,13 @@ rules:
     comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
   docs-known-limitations:
     status: done
-    comment: The README lists the slow firmware, the pulse visibility, the read-only delay register, the missing Product ID and the absent calibration.
+    comment: The README lists the slow firmware, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed and the absent calibration.
   docs-supported-devices:
     status: done
-    comment: The README has the model table with Product IDs, analog channels, the N4VIA02 marking rule, hardware variants and the catalogue article note.
+    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, hardware variants and the catalogue article note.
   docs-supported-functions:
     status: done
-    comment: The README describes the entities, the relation modes, the four N4VIA02 channels, the temperature unit and resolution, the bus settings and the nominal range attributes.
+    comment: The README describes the entities, the action, the relation modes, the N4VIA02 channels, the RYR relays and DIP settings, the bus settings and the nominal range attributes.
   docs-troubleshooting:
     status: done
     comment: The README has a symptom table, from a busy port to the stale translation cache.

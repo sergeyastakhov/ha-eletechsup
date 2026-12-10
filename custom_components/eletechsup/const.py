@@ -30,6 +30,9 @@ DEFAULT_PARITY: Final = "N"
 DEFAULT_STOPBITS: Final = 1
 DEFAULT_UNIT_ID: Final = 1
 
+#: The low byte of a delayed command carries the number of seconds.
+MAX_DELAY_SECONDS: Final = 255
+
 STOPBIT_OPTIONS: Final = (1, 2)
 
 #: Option letter -> library parity. The letters are the ones Modbus documentation uses.
@@ -86,6 +89,7 @@ PLATFORMS: Final[list[Platform]] = [
 #: may know more; those are added by their own change with the entities they need.
 SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
     "10ioaxx",
+    "ryr",
     "r4d7g04",
     "n4via02",
     "pt21a01",

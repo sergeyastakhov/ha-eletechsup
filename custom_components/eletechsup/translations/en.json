@@ -69,6 +69,16 @@
           "variant": "Hardware variant of this model. Read the marking on the board: the module does not report it, and it decides the register map or the sensor type."
         }
       },
+      "model_by_marking_ryr": {
+        "title": "Confirm the model",
+        "description": "This family does not report the model on the bus. Choose the model printed on the board; without a choice the entry is not created. The RYR432D profile is documented but has not been verified on a live module.",
+        "data": {
+          "model": "Model"
+        },
+        "data_description": {
+          "model": "Model printed on the board."
+        }
+      },
       "reconfigure": {
         "title": "Change the connection",
         "description": "Only the link and the bus address change here; the family and the model stay as they are.",
@@ -94,6 +104,7 @@
     },
     "error": {
       "cannot_connect": "The module did not answer at {link}, address {address}. Check the address, the wiring and the bus settings.",
+      "model_required": "Choose the model printed on the board.",
       "device_refused_read": "A device answered at {link}, address {address}, but refused to read the product ID. This does not look like a supported module.",
       "device_refused_check": "A device answered at {link}, address {address}, but refused the verification read of register {register}. Check the selected family, the address and the bus settings; this does not look like the selected family.",
       "cannot_open_link": "Could not open {link}. Another program may hold it, or the user lacks permission.",
@@ -257,6 +268,24 @@
     "invalid_channel": {
       "message": "Channel {channel} is outside this model."
     },
+    "one_device_required": {
+      "message": "Select exactly one Eletechsup device; got {count}."
+    },
+    "invalid_command": {
+      "message": "Unknown digital output command {command}."
+    },
+    "delay_required": {
+      "message": "delay_seconds is required for the delay command."
+    },
+    "delay_not_allowed": {
+      "message": "delay_seconds is only valid for the delay command."
+    },
+    "invalid_delay": {
+      "message": "Delay {delay} is outside 0–255 seconds."
+    },
+    "commands_unsupported": {
+      "message": "The {family} family does not support digital output commands."
+    },
     "device_rejected": {
       "message": "The module rejected the command."
     },
@@ -334,16 +363,49 @@
       "library_error": "The device library failed while talking to the module."
     }
   },
+  "services": {
+    "send_digital_output_command": {
+      "name": "Send digital output command",
+      "description": "Send a command to a relay. Momentary, interlock and delay change the relay without a state of their own; all_on and all_off affect every output.",
+      "fields": {
+        "channel": {
+          "name": "Channel",
+          "description": "Relay number, counted from one. For all_on and all_off this is only the register that carries the global command; use 1 unless you have a reason."
+        },
+        "command": {
+          "name": "Command",
+          "description": "The command to send."
+        },
+        "delay_seconds": {
+          "name": "Delay",
+          "description": "Seconds to keep the relay on; required only for delay, from 0 to 255."
+        }
+      }
+    }
+  },
   "selector": {
     "family": {
       "options": {
         "10ioaxx": "10IOAXX — N inputs and N relays on RS485",
+        "ryr": "RYR — 4/8/16/32 relays without inputs",
         "pt21a01": "PT21A01 / PT22B01 — one PT100 channel",
         "pta9b01": "PTA9B01 — one PT100 channel",
         "pta9b01_clone": "PTA9B01 clone — one PT100 channel",
         "ptdnc04": "PTDNC04 — four PT100/PT1000 channels",
         "r4d7g04": "R4D7G04 — 4 relays, 2 inputs and 3 analog channels",
         "n4via02": "N4VIA02 — 2 voltage and current channels"
+      }
+    },
+    "command": {
+      "options": {
+        "on": "Turn on",
+        "off": "Turn off",
+        "toggle": "Toggle",
+        "interlock": "Interlock",
+        "momentary": "Momentary pulse",
+        "delay": "On for delay",
+        "all_on": "All on",
+        "all_off": "All off"
       }
     },
     "type": {

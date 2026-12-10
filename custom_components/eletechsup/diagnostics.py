@@ -78,6 +78,16 @@ async def async_get_config_entry_diagnostics(
         },
         "last_error": coordinator.last_error,
     }
+    if device.profile.family.key == "ryr":
+        # The family has neither a Product ID nor an auto-report nor inputs.
+        for field in (
+            "product_id",
+            "auto_report_seconds",
+            "auto_report_ai_seconds",
+            "auto_report_di_seconds",
+        ):
+            diagnostics["settings"].pop(field, None)
+        diagnostics["state"].pop("inputs_mask", None)
     try:
         diagnostics["raw"] = await device.async_read_raw()
     except ModbusError as err:

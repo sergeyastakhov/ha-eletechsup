@@ -29,6 +29,11 @@ from .const import (
 )
 from .coordinator import EletechsupCoordinator, entry_issue_id
 from .helpers import create_link_label, create_modbus_params
+from .services import (
+    SERVICE_SCHEMA,
+    SERVICE_SEND_DIGITAL_OUTPUT_COMMAND,
+    async_send_digital_output_command,
+)
 
 if TYPE_CHECKING:
     from eletechsup_modbus_library import DeviceProfile
@@ -45,10 +50,18 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
-    """Set up the integration.
+    """Set up the integration and register its actions.
 
-    Devices are configured through the UI, so there is nothing to do here.
+    Devices are configured through the UI, so there is nothing to do here
+    beyond the actions, which live for the whole integration rather than for
+    one entry.
     """
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_DIGITAL_OUTPUT_COMMAND,
+        async_send_digital_output_command,
+        schema=SERVICE_SCHEMA,
+    )
     return True
 
 

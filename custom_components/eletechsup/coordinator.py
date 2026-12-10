@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
+    DOControlCommand,
     EletechsupError,
     Parity,
     RelationMode,
+    UnsupportedOperationError,
     UnsupportedValueError,
     ValueNotStoredError,
 )
@@ -365,6 +367,30 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         except (ModbusError, EletechsupError) as err:
             raise _write_error(err) from err
 
+    async def async_send_digital_output_command(
+        self,
+        channel: int,
+        command: DOControlCommand,
+        *,
+        delay_seconds: int | None = None,
+    ) -> None:
+        """Send a command through the library, explaining a device failure.
+
+        A family without command registers raises ``UnsupportedOperationError``
+        unchanged: the action turns it into a validation message, because the
+        caller chose a family that cannot do this.
+        """
+        try:
+            await self.device.async_send_digital_output_command(
+                channel,
+                command,
+                delay_seconds=delay_seconds,
+            )
+        except UnsupportedOperationError:
+            raise
+        except (ModbusError, EletechsupError) as err:
+            raise _write_error(err) from err
+
     async def async_set_relation(self, mode: RelationMode) -> None:
         """Write the input-output relation and let the listeners see it.
 
@@ -438,14 +464,14 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self.async_set_updated_data(None)
 
     async def async_write_link_settings(
-        self, *, baudrate: int, parity: Parity | None, address: int | None = None
+        self, *, baudrate: int | None, parity: Parity | None, address: int | None = None
     ) -> None:
         """Write the bus settings, and the address where the family allows it.
 
         The entry keeps its own values: until the module is power cycled it answers
         on the old ones, and reloading the entry would break a working link.
-        ``parity`` is ``None`` for a family that has no parity register: there is
-        nothing to compare or write.
+        ``baudrate`` is ``None`` for a family whose speed is set by switches;
+        ``parity`` is ``None`` for a family that has no parity register.
         """
         try:
             await self.device.async_write_link_settings(baudrate=baudrate, parity=parity)

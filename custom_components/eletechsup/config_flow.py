@@ -200,7 +200,9 @@ def _model_schema(
     if include_model:
         models = [profile.model for profile in profiles_for_family(family)]
         marker = probatio.Required(CONF_MODEL, default=default_model or "")
-        fields[marker] = _select(models)
+        # RYR lets the flow show its own "choose the model" error; other
+        # families keep the schema-level rejection they have always had.
+        fields[marker] = probatio.Any("", _select(models)) if family == "ryr" else _select(models)
     if len(variants) > 1:
         fields[probatio.Required(CONF_VARIANT)] = _select(list(variants))
     return Schema(fields)
@@ -295,6 +297,8 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         models = profiles_for_family(str(self._link[CONF_FAMILY]))
         chosen: DeviceProfile
         if not self._model_chosen and len(models) > 1:
+            if not user_input.get(CONF_MODEL):
+                return self._show_model_form(errors={"base": "model_required"})
             chosen = require_profile(user_input[CONF_MODEL])
             self._proposed_profile = chosen
             self._model_chosen = True
@@ -313,6 +317,12 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The same step for a family without a Product ID register."""
+        return await self.async_step_model(user_input)
+
+    async def async_step_model_by_marking_ryr(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The model step with the RYR432D caveat in its description."""
         return await self.async_step_model(user_input)
 
     def _abort_stale_flows(self, unique_id: str) -> None:
@@ -346,13 +356,16 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             data=entry_data,
         )
 
-    def _show_model_form(self) -> ConfigFlowResult:
+    def _show_model_form(self, *, errors: dict[str, str] | None = None) -> ConfigFlowResult:
         """Ask only for the choices that are still open."""
         proposed = self._proposed_profile
         family = str(self._link[CONF_FAMILY])
         models = profiles_for_family(family)
         include_model = len(models) > 1 and not self._model_chosen
-        step_id = "model" if family_for(family).has_product_id else "model_by_marking"
+        if family == "ryr":
+            step_id = "model_by_marking_ryr"
+        else:
+            step_id = "model" if family_for(family).has_product_id else "model_by_marking"
         return self.async_show_form(
             step_id=step_id,
             data_schema=_model_schema(
@@ -361,6 +374,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                 () if include_model or proposed is None else proposed.variants,
                 include_model=include_model,
             ),
+            errors=errors,
             description_placeholders={
                 "product_id": "—" if self._product_id is None else str(self._product_id)
             },
@@ -479,13 +493,13 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
 
 def _bus_settings_schema(family: DeviceFamily) -> Schema:
     """The values that decide how the module answers on the bus."""
-    fields: dict[Any, Any] = {
-        probatio.Required(CONF_BAUDRATE): probatio.All(
+    fields: dict[Any, Any] = {}
+    if family.baudrate_writable:
+        fields[probatio.Required(CONF_BAUDRATE)] = probatio.All(
             probatio.Coerce(str),
             _select([str(rate) for rate in family.baudrates]),
             probatio.Coerce(int),
-        ),
-    }
+        )
     if family.parity_codes:
         fields[probatio.Required(CONF_PARITY)] = _select(list(family.parity_codes))
     if family.address_writable:
@@ -521,13 +535,13 @@ class EletechsupOptionsFlow(OptionsFlow):
         return self._coordinator.device
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Ask for the speed, the parity and, where writable, the address."""
+        """Ask for the bus values the profile allows to write."""
         device = self._device
         family = device.profile.family
         if user_input is not None:
-            values: dict[str, Any] = {
-                CONF_BAUDRATE: int(user_input[CONF_BAUDRATE]),
-            }
+            values: dict[str, Any] = {}
+            if family.baudrate_writable:
+                values[CONF_BAUDRATE] = int(user_input[CONF_BAUDRATE])
             if family.parity_codes:
                 values[CONF_PARITY] = str(user_input[CONF_PARITY])
             if family.address_writable:
@@ -537,9 +551,9 @@ class EletechsupOptionsFlow(OptionsFlow):
             self._new_values = values
             return await self.async_step_confirm()
         parity = device.parity
-        suggested: dict[str, Any] = {
-            CONF_BAUDRATE: str(device.baudrate or DEFAULT_BAUDRATE),
-        }
+        suggested: dict[str, Any] = {}
+        if family.baudrate_writable:
+            suggested[CONF_BAUDRATE] = str(device.baudrate or DEFAULT_BAUDRATE)
         if family.parity_codes:
             suggested[CONF_PARITY] = DEFAULT_PARITY if parity is None else OPTION_BY_PARITY[parity]
         if family.address_writable:
@@ -561,7 +575,7 @@ class EletechsupOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data={})
             try:
                 await self._coordinator.async_write_link_settings(
-                    baudrate=self._new_values[CONF_BAUDRATE],
+                    baudrate=self._new_values.get(CONF_BAUDRATE),
                     parity=(
                         PARITY_BY_OPTION[self._new_values[CONF_PARITY]]
                         if CONF_PARITY in self._new_values
@@ -580,7 +594,8 @@ class EletechsupOptionsFlow(OptionsFlow):
 
     def _unchanged(self, values: dict[str, Any], device: EletechsupDevice) -> bool:
         """Whether the module already stores exactly these values."""
-        if values[CONF_BAUDRATE] != device.baudrate:
+        baudrate = values.get(CONF_BAUDRATE)
+        if baudrate is not None and baudrate != device.baudrate:
             return False
         option = values.get(CONF_PARITY)
         if option is not None:

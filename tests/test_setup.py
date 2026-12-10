@@ -14,14 +14,15 @@ from custom_components.eletechsup.const import DOMAIN, MANUFACTURER, NAME, PLATF
 
 if TYPE_CHECKING:
     import pytest
+    from homeassistant.core import HomeAssistant
 
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "eletechsup"
 MANIFEST = COMPONENT / "manifest.json"
 
 
-async def test_async_setup_succeeds() -> None:
+async def test_async_setup_succeeds(hass: HomeAssistant) -> None:
     """YAML setup does nothing but must not fail: devices come from config entries."""
-    assert await async_setup(None, {}) is True  # type: ignore[arg-type]
+    assert await async_setup(hass, {}) is True
 
 
 def test_yaml_configuration_is_reported(caplog: pytest.LogCaptureFixture) -> None:
@@ -49,7 +50,7 @@ def test_config_flow_is_declared() -> None:
 def test_manifest_requirement_matches_the_library() -> None:
     """The pinned library version is the one the integration was written against."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    assert manifest["requirements"] == ["eletechsup-modbus-library==0.9.1"]
+    assert manifest["requirements"] == ["eletechsup-modbus-library==0.10.0"]
 
 
 def test_manifest_categories_follow_the_schema() -> None:
