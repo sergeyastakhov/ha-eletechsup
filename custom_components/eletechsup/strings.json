@@ -94,7 +94,6 @@
     },
     "error": {
       "cannot_connect": "The module did not answer at {link}, address {address}. Check the address, the wiring and the bus settings.",
-      "model_required": "Choose the model printed on the board.",
       "device_refused_read": "A device answered at {link}, address {address}, but refused to read the product ID. This does not look like a supported module.",
       "device_refused_check": "A device answered at {link}, address {address}, but refused the verification read of register {register}. Check the selected family, the address and the bus settings; this does not look like the selected family.",
       "cannot_open_link": "Could not open {link}. Another program may hold it, or the user lacks permission.",

@@ -200,9 +200,7 @@ def _model_schema(
     if include_model:
         models = [profile.model for profile in profiles_for_family(family)]
         marker = probatio.Required(CONF_MODEL, default=default_model or "")
-        # RYR lets the flow show its own "choose the model" error; other
-        # families keep the schema-level rejection they have always had.
-        fields[marker] = probatio.Any("", _select(models)) if family == "ryr" else _select(models)
+        fields[marker] = _select(models)
     if len(variants) > 1:
         fields[probatio.Required(CONF_VARIANT)] = _select(list(variants))
     return Schema(fields)
@@ -297,8 +295,6 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         models = profiles_for_family(str(self._link[CONF_FAMILY]))
         chosen: DeviceProfile
         if not self._model_chosen and len(models) > 1:
-            if not user_input.get(CONF_MODEL):
-                return self._show_model_form(errors={"base": "model_required"})
             chosen = require_profile(user_input[CONF_MODEL])
             self._proposed_profile = chosen
             self._model_chosen = True
@@ -350,7 +346,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             data=entry_data,
         )
 
-    def _show_model_form(self, *, errors: dict[str, str] | None = None) -> ConfigFlowResult:
+    def _show_model_form(self) -> ConfigFlowResult:
         """Ask only for the choices that are still open."""
         proposed = self._proposed_profile
         family = str(self._link[CONF_FAMILY])
@@ -365,7 +361,6 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
                 () if include_model or proposed is None else proposed.variants,
                 include_model=include_model,
             ),
-            errors=errors,
             description_placeholders={
                 "product_id": "—" if self._product_id is None else str(self._product_id)
             },

@@ -153,9 +153,8 @@ async def test_config_flow_offers_the_four_marking_models(hass: HomeAssistant) -
             "RYR432D",
         ]
 
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-        assert result["step_id"] == "model_by_marking"
-        assert result["errors"] == {"base": "model_required"}
+        with pytest.raises(data_entry_flow.InvalidData):
+            await hass.config_entries.flow.async_configure(result["flow_id"], {})
 
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_MODEL: MODEL}
