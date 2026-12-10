@@ -319,12 +319,6 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         """The same step for a family without a Product ID register."""
         return await self.async_step_model(user_input)
 
-    async def async_step_model_by_marking_ryr(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """The model step with the RYR432D caveat in its description."""
-        return await self.async_step_model(user_input)
-
     def _abort_stale_flows(self, unique_id: str) -> None:
         """Drop an unfinished flow for the same device left in the manager.
 
@@ -362,10 +356,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         family = str(self._link[CONF_FAMILY])
         models = profiles_for_family(family)
         include_model = len(models) > 1 and not self._model_chosen
-        if family == "ryr":
-            step_id = "model_by_marking_ryr"
-        else:
-            step_id = "model" if family_for(family).has_product_id else "model_by_marking"
+        step_id = "model" if family_for(family).has_product_id else "model_by_marking"
         return self.async_show_form(
             step_id=step_id,
             data_schema=_model_schema(

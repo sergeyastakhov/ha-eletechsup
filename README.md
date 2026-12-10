@@ -109,7 +109,7 @@ one with its own bus address.
    more than one. The step is skipped when there is nothing to choose: one model and no variant, or one
    variant, are applied automatically. Only a second range profile or a second variant keeps the step,
    and then it asks only for what is still open. RYR is the relay-only exception: it offers four models
-   by marking, and the step says that RYR432D is documented but not bench-verified. The list shows the
+   by marking, and the README notes that RYR432D has not been bench-verified. The list shows the
    documented ranges as separate models (`PT21A01 A`, `PT21A01 B`); a hardware variant (the sensor type
    on PTDNC04) is asked only when there are several. Neither is reported on the bus, so the wizard never
    guesses them: read the marking on the board.

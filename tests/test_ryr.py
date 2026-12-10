@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
@@ -147,7 +145,7 @@ async def test_config_flow_offers_the_four_marking_models(hass: HomeAssistant) -
             {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
         )
 
-        assert result["step_id"] == "model_by_marking_ryr"
+        assert result["step_id"] == "model_by_marking"
         assert _options(result["data_schema"], CONF_MODEL) == [
             "RYR404A",
             "RYR408B",
@@ -156,7 +154,7 @@ async def test_config_flow_offers_the_four_marking_models(hass: HomeAssistant) -
         ]
 
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-        assert result["step_id"] == "model_by_marking_ryr"
+        assert result["step_id"] == "model_by_marking"
         assert result["errors"] == {"base": "model_required"}
 
         result = await hass.config_entries.flow.async_configure(
@@ -166,21 +164,6 @@ async def test_config_flow_offers_the_four_marking_models(hass: HomeAssistant) -
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_FAMILY] == "ryr"
     assert result["data"][CONF_MODEL] == MODEL
-
-
-def test_the_ryr_step_marks_432d_as_unverified() -> None:
-    """The RYR-specific model form names the documented but unverified profile."""
-    payload = json.loads(
-        (
-            Path(__file__).resolve().parents[1]
-            / "custom_components"
-            / "eletechsup"
-            / "strings.json"
-        ).read_text(encoding="utf-8")
-    )
-    description = payload["config"]["step"]["model_by_marking_ryr"]["description"]
-    assert "RYR432D" in description
-    assert "not been verified" in description
 
 
 async def test_the_family_check_reads_the_settings_block(

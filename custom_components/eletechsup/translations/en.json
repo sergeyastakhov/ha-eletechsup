@@ -69,16 +69,6 @@
           "variant": "Hardware variant of this model. Read the marking on the board: the module does not report it, and it decides the register map or the sensor type."
         }
       },
-      "model_by_marking_ryr": {
-        "title": "Confirm the model",
-        "description": "This family does not report the model on the bus. Choose the model printed on the board; without a choice the entry is not created. The RYR432D profile is documented but has not been verified on a live module.",
-        "data": {
-          "model": "Model"
-        },
-        "data_description": {
-          "model": "Model printed on the board."
-        }
-      },
       "reconfigure": {
         "title": "Change the connection",
         "description": "Only the link and the bus address change here; the family and the model stay as they are.",
