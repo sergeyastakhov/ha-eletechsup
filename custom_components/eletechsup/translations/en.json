@@ -382,7 +382,8 @@
         "pta9b01_clone": "PTA9B01 clone — one PT100 channel",
         "ptdnc04": "PTDNC04 — four PT100/PT1000 channels",
         "r4d7g04": "R4D7G04 — 4 relays, 2 inputs and 3 analog channels",
-        "n4via02": "N4VIA02 — 2 voltage and current channels"
+        "n4via02": "N4VIA02 — 2 voltage and current channels",
+        "n4aia": "N4AIA — 8/16/24 analog inputs"
       }
     },
     "command": {

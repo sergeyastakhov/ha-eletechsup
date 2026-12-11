@@ -105,13 +105,13 @@ rules:
     comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
   docs-known-limitations:
     status: done
-    comment: The README lists the slow firmware, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed and the absent calibration.
+    comment: The README lists the slow firmware, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed, the documented-only N4AIB16/N4AIC24 and the absent calibration.
   docs-supported-devices:
     status: done
-    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, hardware variants and the catalogue article note.
+    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, the N4AIA Product IDs and hardware variants.
   docs-supported-functions:
     status: done
-    comment: The README describes the entities, the action, the relation modes, the N4VIA02 channels, the RYR relays and DIP settings, the bus settings and the nominal range attributes.
+    comment: The README describes the entities, the action, the relation modes, the N4AIA analog sensors and corrections, the N4VIA02 channels, the RYR relays and DIP settings, the bus settings and the nominal range attributes.
   docs-troubleshooting:
     status: done
     comment: The README has a symptom table, from a busy port to the stale translation cache.

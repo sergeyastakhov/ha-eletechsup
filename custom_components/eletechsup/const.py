@@ -92,6 +92,7 @@ SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
     "ryr",
     "r4d7g04",
     "n4via02",
+    "n4aia",
     "pt21a01",
     "pta9b01",
     "pta9b01_clone",

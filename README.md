@@ -3,8 +3,9 @@
 Home Assistant integration for Eletechsup RS485 modules: relays, dry-contact inputs and PT100 readers on
 one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
 adds three analog channels alongside its four relays and two inputs; the RYR family offers 4, 8, 16 or
-32 relays without inputs; the N4VIA02 measures voltage and current on two channels;
-PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance instead.
+32 relays without inputs; the N4VIA02 measures voltage and current on two channels; the N4AIA measures
+8, 16 or 24 analog inputs; PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance
+instead.
 
 The integration turns the module into switches, binary sensors, temperature sensors and analog
 sensors, exposes the settings that change what the module does (the input-output relation, the answer
@@ -14,7 +15,7 @@ belongs to Home Assistant's own
 [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
 line share a single connection.
 
-**Status: 0.4.2.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**,
+**Status: 0.5.0.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**, **N4AIA**,
 **PT21A01/PT22B01**, **PTDNC04** and **PTA9B01**, the last one plus its unmarked clone.
 
 ## Supported devices
@@ -34,6 +35,9 @@ line share a single connection.
 | N4VIA02 1 A | — | — | 2 current (0–1 A), 2 voltage (0–30 V) | — |
 | N4VIA02 2 A | — | — | 2 current (0–2 A), 2 voltage (0–30 V) | — |
 | N4VIA02 5 A | — | — | 2 current (0–5 A), 2 voltage (0–30 V) | — |
+| N4AIA08 (live) | — | — | 8 current (0–20 mA) | 2508 |
+| N4AIB16 (documented) | — | — | 15 current (0–20 mA), 1 voltage (0–30 V) | 2516 |
+| N4AIC24 (documented) | — | — | 22 current (0–20 mA), 2 voltage (0–30 V) | 2524 |
 | PT21A01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PT22B01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PTDNC04 A / B | — | — | 4 temperature, 4 resistance | — |
@@ -48,12 +52,17 @@ switches and are not writable from Home Assistant; parity remains writable.
 N4VIA02 is a measurement-only module: each of its two channels measures current and voltage, so the
 entry has four analog sensors and no relays or inputs. Its current range is a model (`N4VIA02 1 A`,
 `2 A`, `5 A`) chosen by the marking on the module; the shunt value and the jumper are only an
-undocumented fallback for a worn-off marking. The PT100 readers measure temperature (°C or °F on
+undocumented fallback for a worn-off marking. N4AIA is also measurement-only but with a Product ID:
+`N4AIA08` has eight current inputs, `N4AIB16` adds one voltage input and `N4AIC24` has 22 current and
+two voltage inputs. The current and voltage limits come from the profile, values above nominal are
+shown rather than clamped, and each readable coefficient has a disabled correction number. The PT100
+readers measure temperature (°C or °F on
 PT21A01/PT22B01) and the resistance of the sensor; the
 resistance is disabled by default because it is a calibration and diagnostics value rather than the
 point of the device. PTDNC04 measures four channels and switches its resolution between 0.1 °C and
-0.01 °C. None of these families has a Product ID register, so the model is confirmed in the wizard
-instead of being read from the device; where the family declares only one model the step is skipped.
+0.01 °C. R4D7G04, N4VIA02 and the PT100 readers have no Product ID register, so their model is
+confirmed in the wizard instead of being read from the device; where the family declares only one
+model the step is skipped.
 
 PTA9B01 and its unmarked clone are separate families on purpose: the same register means "reset" on
 the original and "115200 baud" on the clone, and the integration does not guess from stray registers.
@@ -136,16 +145,17 @@ settings block and asks which of the four relay boards is on the desk.
 | **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
-| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on RYR and R4D7G04 |
+| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on RYR, R4D7G04 and N4AIA |
 | **Restart timeout** | `number`, seconds | configuration, **disabled by default**, PTDNC04 only: how long the module waits for the bus before rebooting; 0 switches the restart off |
 | **Temperature unit** | `select`, °C or °F | configuration, PT21A01/PT22B01 only; the temperature sensor follows the setting and its value is not converted twice |
 | **Temperature resolution** | `select`, 0.1 or 0.01 °C | configuration, PTDNC04 only; the temperature sensors show the digits the setting justifies, resistance stays at 0.1 Ω |
-| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; only for a family whose correction is readable back (R4D7G04), 1000 meaning 1:1 |
+| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; only for a family whose correction is readable back (R4D7G04, N4AIA), 1000 meaning 1:1 |
 | **Current I1**, **Voltage V1**, **Voltage V2** | `sensor`, mA and V | the analogue channels the model declares: R4D7G04 has one current and two voltage inputs |
+| **Current I1 … I8**, **I1 … I15**, **I1 … I22**; **Voltage V1+ / V2+** | `sensor`, mA and V | N4AIA08/16/24 channels; values above nominal are shown with `out_of_range`, not clamped |
 | **Current I1-/O1-**, **Current I2-/O2-**, **Voltage I1±**, **Voltage I2±** | `sensor`, mA and V | N4VIA02's two channels, all enabled by default; the current limit follows the model (1, 2 or 5 A) |
 | **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
 | **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers and N4VIA02 report one, and N4VIA02 has no Product ID sensor. RYR reports address, speed and parity only: it has no Product ID or auto-report |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers, N4VIA02 and N4AIA report one, and N4VIA02 has no Product ID sensor. RYR reports address, speed and parity only: it has no Product ID or auto-report |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
@@ -315,6 +325,10 @@ successful poll brings both back.
   only an undocumented fallback and may change with a new batch.
 - **RYR432D is documented, not bench-verified.** Its 32-relay profile comes from the manufacturer's
   documentation; RYR404A, RYR408B and RYR416C were checked on live modules.
+- **N4AIB16 and N4AIC24 are documented, not bench-verified.** Their channel counts and voltage
+  inputs come from the library's documented profiles; N4AIA08 was checked on a live module.
+- **N4AIA corrections are reset by a factory reset.** Unlike R4D7G04, the coefficient returns to
+  1000; save the values if a calibration matters before resetting the module.
 - **RYR speed and address are DIP switches.** The bus-settings dialog writes only parity; changing the
   speed or address means changing the switches and then reconfiguring the entry. The connection step
   still needs the speed the switches set.
@@ -327,8 +341,8 @@ successful poll brings both back.
   bus-settings dialog; a family that writes the address shows it. On RYR the speed is switched too, so
   its dialog writes only parity.
 - **The address range is 1–63 on 10IOAXX and RYR.** That is what the switches and the documentation
-  give; the integration rejects anything outside it before a frame is sent. R4D7G04 takes 1–247,
-  PT21A01 1–254 and PTDNC04/PTA9B01 1–247, as their profile says.
+  give; the integration rejects anything outside it before a frame is sent. N4AIA takes 1–248,
+  R4D7G04 takes 1–247, PT21A01 1–254 and PTDNC04/PTA9B01 1–247, as their profile says.
 
 ## Troubleshooting
 
