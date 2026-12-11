@@ -311,7 +311,7 @@ async def test_diagnostics_of_a_measurement_only_module(
 
     assert diagnostics["family"] == "n4via02"
     assert diagnostics["model"] == MODEL
-    assert diagnostics["settings"]["product_id"] is None
-    assert diagnostics["state"] == {"outputs_mask": None, "inputs_mask": None}
+    assert "product_id" not in diagnostics["settings"]
+    assert "state" not in diagnostics
     assert diagnostics["raw"]["holding"][0x0000] == 1000
     assert diagnostics["raw"]["holding"][0x0020] == 1200

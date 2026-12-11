@@ -221,8 +221,9 @@ async def test_diagnostics_include_product_and_input(
     assert diagnostics["family"] == "n4aia"
     assert diagnostics["model"] == MODEL
     assert diagnostics["settings"]["product_id"] == 2508
+    assert "auto_report_ai_seconds" not in diagnostics["settings"]
     assert diagnostics["raw"]["input"][0x0000] == 100
-    assert diagnostics["state"]["outputs_mask"] is None
+    assert "state" not in diagnostics
 
 
 async def test_bus_settings_show_address_speed_and_parity(

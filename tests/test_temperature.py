@@ -475,7 +475,7 @@ async def test_the_diagnostics_carry_the_temperature_settings(
 
     assert settings["resolution"] == 0
     assert settings["timeout_seconds"] == 0
-    assert settings["temperature_unit"] is None
+    assert "temperature_unit" not in settings
     assert diagnostics["model"] == PTDNC04_MODEL
     assert diagnostics["variant"] == "PT100"
 
@@ -906,7 +906,7 @@ async def test_pta9b01_bus_settings_dialog_has_no_parity_and_writes_none(
         result["flow_id"], {CONF_BAUDRATE: "19200", CONF_UNIT_ID: 2}
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "confirm"
+    assert result["step_id"] == "confirm_mixed"
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_CONFIRM: True}

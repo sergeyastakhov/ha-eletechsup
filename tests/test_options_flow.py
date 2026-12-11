@@ -49,7 +49,7 @@ def _suggested(schema: probatio.Schema, key: str) -> Any:
     return description.get("suggested_value")
 
 
-def _writable_address_profile() -> DeviceProfile:
+def _writable_address_profile(*, immediate: bool = True) -> DeviceProfile:
     """A 10IOA08 whose family writes the address instead of using switches."""
     family = DeviceFamily(
         key=FAMILY_10IOAXX.key,
@@ -58,6 +58,7 @@ def _writable_address_profile() -> DeviceProfile:
         min_address=1,
         max_address=247,
         address_writable=True,
+        address_applies_immediately=immediate,
     )
     return DeviceProfile(
         family=family,
@@ -276,7 +277,7 @@ async def test_a_writable_address_that_is_not_stored_is_reported(
     mock_entry.add_to_hass(hass)
     with patch(
         "custom_components.eletechsup.profile_for_model_in_family",
-        return_value=_writable_address_profile(),
+        return_value=_writable_address_profile(immediate=False),
     ):
         assert await hass.config_entries.async_setup(mock_entry.entry_id)
         await hass.async_block_till_done()
@@ -315,6 +316,7 @@ async def test_a_written_address_reaches_the_device(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_BAUDRATE: "9600", CONF_PARITY: "N", CONF_UNIT_ID: 5}
     )
+    assert result["step_id"] == "confirm_immediate"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_CONFIRM: True}
     )
@@ -322,3 +324,24 @@ async def test_a_written_address_reaches_the_device(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert mock_unit.holding[ADDRESS_REGISTER] == 5
     assert mock_entry.data == before
+
+
+async def test_address_and_link_changes_use_the_mixed_warning(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
+) -> None:
+    """The address is immediate while the link needs a power cycle."""
+    mock_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.eletechsup.profile_for_model_in_family",
+        return_value=_writable_address_profile(),
+    ):
+        assert await hass.config_entries.async_setup(mock_entry.entry_id)
+        await hass.async_block_till_done()
+
+    result = await _open(hass, mock_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_BAUDRATE: "19200", CONF_PARITY: "N", CONF_UNIT_ID: 5}
+    )
+
+    assert result["step_id"] == "confirm_mixed"
+    assert mock_unit.holding[ADDRESS_REGISTER] == 1

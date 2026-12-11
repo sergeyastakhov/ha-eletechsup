@@ -340,6 +340,20 @@
         "data": {
           "confirm": "I understand the module will need a power cycle"
         }
+      },
+      "confirm_immediate": {
+        "title": "Confirm the write",
+        "description": "The new values take effect immediately. This entry stops reaching the module as soon as the write is sent; enter the new values in **Reconfigure** to restore the link.",
+        "data": {
+          "confirm": "I understand the connection will be lost immediately"
+        }
+      },
+      "confirm_mixed": {
+        "title": "Confirm the write",
+        "description": "The address takes effect immediately, so this entry stops reaching the module as soon as the write is sent. Speed and parity take effect only after the module is switched off and on again; until then the link keeps working on the old values. After the power cycle enter all new values in **Reconfigure**.",
+        "data": {
+          "confirm": "I understand the address changes immediately and speed/parity need a power cycle"
+        }
       }
     },
     "error": {

@@ -15,7 +15,7 @@ belongs to Home Assistant's own
 [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
 line share a single connection.
 
-**Status: 0.5.0.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**, **N4AIA**,
+**Status: 0.5.1.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**, **N4AIA**,
 **PT21A01/PT22B01**, **PTDNC04** and **PTA9B01**, the last one plus its unmarked clone.
 
 ## Supported devices

@@ -33,6 +33,11 @@ def _redacted_title(entry: EletechsupConfigEntry) -> str:
     return entry.title.replace(str(port), "**REDACTED**")
 
 
+def _without_none(values: dict[str, Any]) -> dict[str, Any]:
+    """Drop fields the family does not report instead of writing null."""
+    return {key: value for key, value in values.items() if value is not None}
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: EletechsupConfigEntry,
@@ -47,18 +52,8 @@ async def async_get_config_entry_diagnostics(
     device = coordinator.device
     integration = await async_get_integration(hass, DOMAIN)
     snapshot = device.settings_snapshot
-    diagnostics: dict[str, Any] = {
-        "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "entry_title": _redacted_title(entry),
-        "family": device.profile.family.key,
-        "model": device.profile.model,
-        "profile": device.profile.name,
-        "variant": device.variant,
-        "versions": {
-            "integration": integration.version,
-            "library": library_version,
-        },
-        "settings": {
+    settings = _without_none(
+        {
             "product_id": snapshot.product_id,
             "bus_address": snapshot.address,
             "baudrate": snapshot.baudrate,
@@ -71,26 +66,33 @@ async def async_get_config_entry_diagnostics(
             "temperature_unit": getattr(device.settings, "temperature_unit", None),
             "resolution": getattr(device.settings, "resolution", None),
             "timeout_seconds": getattr(device.settings, "timeout", None),
-        },
-        "state": {
+        }
+    )
+    state = _without_none(
+        {
             "outputs_mask": device.digital_outputs_mask,
             "inputs_mask": device.digital_inputs_mask,
+        }
+    )
+    diagnostics: dict[str, Any] = {
+        "entry": async_redact_data(dict(entry.data), TO_REDACT),
+        "entry_title": _redacted_title(entry),
+        "family": device.profile.family.key,
+        "model": device.profile.model,
+        "profile": device.profile.name,
+        "variant": device.variant,
+        "versions": {
+            "integration": integration.version,
+            "library": library_version,
         },
+        "settings": settings,
+        "state": state,
         "last_error": coordinator.last_error,
     }
-    if device.profile.family.key == "ryr":
-        # The family has neither a Product ID nor an auto-report nor inputs.
-        for field in (
-            "product_id",
-            "auto_report_seconds",
-            "auto_report_ai_seconds",
-            "auto_report_di_seconds",
-        ):
-            diagnostics["settings"].pop(field, None)
-        diagnostics["state"].pop("inputs_mask", None)
+    if not state:
+        diagnostics.pop("state")
     try:
         diagnostics["raw"] = await device.async_read_raw()
     except ModbusError as err:
-        diagnostics["raw"] = None
         diagnostics["raw_error"] = f"{type(err).__name__}: {err}"
-    return diagnostics
+    return {key: value for key, value in diagnostics.items() if value is not None}

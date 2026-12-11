@@ -499,10 +499,10 @@ CONFIRM_SCHEMA = Schema({probatio.Required(CONF_CONFIRM, default=False): Boolean
 class EletechsupOptionsFlow(OptionsFlow):
     """Change the bus settings, where the warning can be shown before the write.
 
-    The module stores the new values at once but keeps answering on the old ones
-    until it is power cycled, so the dialog warns about that and writes nothing
-    without a second confirmation. The entry keeps its own link values: reloading
-    it would break a link that still works.
+    The module may apply the address immediately while speed and parity need a
+    power cycle. The dialog warns about the fields the user actually changed and
+    writes nothing without a second confirmation. The entry keeps its own link
+    values: reloading it would break a link that still works.
     """
 
     def __init__(self) -> None:
@@ -535,7 +535,7 @@ class EletechsupOptionsFlow(OptionsFlow):
             if self._unchanged(values, device):
                 return self.async_create_entry(data={})
             self._new_values = values
-            return await self.async_step_confirm()
+            return await self._async_confirm(self._confirm_step(values, device), None)
         parity = device.parity
         suggested: dict[str, Any] = {}
         if family.baudrate_writable:
@@ -555,7 +555,25 @@ class EletechsupOptionsFlow(OptionsFlow):
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """A form is not enough for a write that makes the module unreachable."""
+        """Confirm a change that takes effect after a power cycle."""
+        return await self._async_confirm("confirm", user_input)
+
+    async def async_step_confirm_immediate(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Confirm a change that takes effect at once."""
+        return await self._async_confirm("confirm_immediate", user_input)
+
+    async def async_step_confirm_mixed(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Confirm a change where one value is immediate and another needs a restart."""
+        return await self._async_confirm("confirm_mixed", user_input)
+
+    async def _async_confirm(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Show or process the confirmation of one write."""
         if user_input is not None:
             if not user_input.get(CONF_CONFIRM):
                 return self.async_create_entry(data={})
@@ -571,12 +589,38 @@ class EletechsupOptionsFlow(OptionsFlow):
                 )
             except HomeAssistantError as err:
                 return self.async_show_form(
-                    step_id="confirm",
+                    step_id=step_id,
                     data_schema=CONFIRM_SCHEMA,
                     errors={"base": err.translation_key or "cannot_write"},
                 )
             return self.async_create_entry(data={})
-        return self.async_show_form(step_id="confirm", data_schema=CONFIRM_SCHEMA)
+        return self.async_show_form(step_id=step_id, data_schema=CONFIRM_SCHEMA)
+
+    def _confirm_step(self, values: dict[str, Any], device: EletechsupDevice) -> str:
+        """Choose the warning that matches the fields the user changed."""
+        family = device.profile.family
+        address_changed = (
+            values.get(CONF_UNIT_ID) is not None
+            and values[CONF_UNIT_ID] != device.settings_snapshot.address
+        )
+        baudrate_changed = (
+            values.get(CONF_BAUDRATE) is not None and values[CONF_BAUDRATE] != device.baudrate
+        )
+        parity_changed = values.get(CONF_PARITY) is not None and (
+            device.parity is None or values[CONF_PARITY] != OPTION_BY_PARITY[device.parity]
+        )
+        link_changed = baudrate_changed or parity_changed
+        immediate = (address_changed and family.address_applies_immediately) or (
+            link_changed and not family.bus_settings_need_power_cycle
+        )
+        restart = (address_changed and not family.address_applies_immediately) or (
+            link_changed and family.bus_settings_need_power_cycle
+        )
+        if immediate and restart:
+            return "confirm_mixed"
+        if immediate:
+            return "confirm_immediate"
+        return "confirm"
 
     def _unchanged(self, values: dict[str, Any], device: EletechsupDevice) -> bool:
         """Whether the module already stores exactly these values."""

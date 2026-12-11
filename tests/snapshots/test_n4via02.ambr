@@ -11,7 +11,6 @@
     }),
     'entry_title': 'N4VIA02 2 A (192.168.1.50:502 #1)',
     'family': 'n4via02',
-    'last_error': None,
     'model': 'N4VIA02 2 A',
     'profile': 'N4VIA02 two-channel voltage and current meter, 0-2 A',
     'raw': dict({
@@ -33,23 +32,11 @@
       }),
     }),
     'settings': dict({
-      'auto_report_ai_seconds': None,
-      'auto_report_di_seconds': None,
       'auto_report_seconds': 0,
       'baudrate': 9600,
       'bus_address': 1,
       'parity': 'NONE',
-      'product_id': None,
-      'relation': None,
-      'resolution': None,
       'return_time_ms': 0,
-      'temperature_unit': None,
-      'timeout_seconds': None,
     }),
-    'state': dict({
-      'inputs_mask': None,
-      'outputs_mask': None,
-    }),
-    'variant': None,
   })
 # ---

@@ -150,7 +150,7 @@ async def test_a_silent_module_still_produces_a_file(
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
-    assert diagnostics["raw"] is None
+    assert "raw" not in diagnostics
     assert "ModbusTimeoutError" in diagnostics["raw_error"]
     assert "ModbusTimeoutError" in diagnostics["last_error"]
     assert diagnostics["entry"][CONF_UNIT_ID] == 1
