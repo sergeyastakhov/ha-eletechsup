@@ -50,7 +50,7 @@ def test_config_flow_is_declared() -> None:
 def test_manifest_requirement_matches_the_library() -> None:
     """The pinned library version is the one the integration was written against."""
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    assert manifest["requirements"] == ["eletechsup-modbus-library==0.11.0"]
+    assert manifest["requirements"] == ["eletechsup-modbus-library==0.12.0"]
 
 
 def test_manifest_categories_follow_the_schema() -> None:
