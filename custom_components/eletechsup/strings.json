@@ -356,6 +356,7 @@
       }
     },
     "error": {
+      "not_confirmed": "Turn the confirmation on to write the new values.",
       "cannot_write": "The settings were not written. Check the module and try again.",
       "not_stored": "The module saved a different value. Nothing changed in this entry; check the device.",
       "device_rejected": "The module rejected the command.",

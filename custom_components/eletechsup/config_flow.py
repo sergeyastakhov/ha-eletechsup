@@ -452,7 +452,7 @@ def _bus_settings_schema(family: DeviceFamily) -> Schema:
     return Schema(fields)
 
 
-CONFIRM_SCHEMA = Schema({probatio.Required(CONF_CONFIRM, default=False): BooleanSelector()})
+CONFIRM_SCHEMA = Schema({probatio.Required(CONF_CONFIRM): BooleanSelector()})
 
 
 class EletechsupOptionsFlow(OptionsFlow):
@@ -546,7 +546,11 @@ class EletechsupOptionsFlow(OptionsFlow):
         """Show or process the confirmation of one write."""
         if user_input is not None:
             if not user_input.get(CONF_CONFIRM):
-                return self.async_create_entry(data={})
+                return self.async_show_form(
+                    step_id=step_id,
+                    data_schema=CONFIRM_SCHEMA,
+                    errors={"base": "not_confirmed"},
+                )
             try:
                 await self._coordinator.async_write_link_settings(
                     baudrate=self._new_values.get(CONF_BAUDRATE),

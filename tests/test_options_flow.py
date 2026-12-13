@@ -119,10 +119,10 @@ async def test_a_new_value_asks_for_confirmation(
     assert result["step_id"] == "confirm"
 
 
-async def test_refusing_the_confirmation_writes_nothing(
+async def test_a_missing_confirmation_keeps_the_form_open(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
-    """The warning is not decoration: a refusal leaves the bus alone."""
+    """The warning is not decoration: without the switch the form stays and the bus is untouched."""
     writes: list[Any] = []
     mock_unit.on_write(writes.append)
     result = await _open(hass, loaded_entry)
@@ -134,9 +134,23 @@ async def test_refusing_the_confirmation_writes_nothing(
         result["flow_id"], {CONF_CONFIRM: False}
     )
 
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm"
+    assert result["errors"] == {"base": "not_confirmed"}
     assert writes == []
     assert mock_unit.holding[BAUDRATE_REGISTER] == 3
+
+
+def test_the_confirmation_starts_without_a_value() -> None:
+    """No default: the form cannot be submitted until the switch is turned on."""
+    import probatio  # noqa: PLC0415 - compares against the library marker
+
+    from custom_components.eletechsup.config_flow import (  # noqa: PLC0415 - one test needs it
+        CONFIRM_SCHEMA,
+    )
+
+    (marker,) = CONFIRM_SCHEMA.schema
+    assert marker.default is probatio.UNDEFINED
 
 
 async def test_confirming_writes_the_settings_without_touching_the_entry(

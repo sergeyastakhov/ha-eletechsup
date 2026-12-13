@@ -289,7 +289,7 @@ async def test_ryr_confirms_only_parity(hass: HomeAssistant, ryr_unit: MockModbu
 
 
 async def test_ryr_cancel_writes_nothing(hass: HomeAssistant, ryr_unit: MockModbusUnit) -> None:
-    """Cancelling the confirmation leaves the bus untouched."""
+    """Refusing the confirmation keeps the form open and the bus untouched."""
     entry = await _setup(hass, _entry(MODEL), ryr_unit)
     writes = []
     ryr_unit.on_write(writes.append)
@@ -302,7 +302,8 @@ async def test_ryr_cancel_writes_nothing(hass: HomeAssistant, ryr_unit: MockModb
         result["flow_id"], {CONF_CONFIRM: False}
     )
 
-    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["type"] is data_entry_flow.FlowResultType.FORM
+    assert result["errors"] == {"base": "not_confirmed"}
     assert writes == []
 
 
