@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from eletechsup_modbus_library import (
-    HOLDING_PRODUCT_ID,
     DeviceFamily,
     EletechsupDevice,
     profiles_for_family,
@@ -47,45 +46,32 @@ def create_modbus_params(data: Mapping[str, Any]) -> ModbusTcpParams | ModbusSer
     return TRANSPORTS[data[CONF_TYPE]].create_params(data)
 
 
-async def async_read_product_id(hass: HomeAssistant, data: Mapping[str, Any]) -> int:
-    """Read the identification register through a unit nobody holds yet.
-
-    The device object of the library is built from a profile, and the profile is
-    what this read has to find, so the single register is read straight from the
-    link with the address the library exports.
-    """
-    async with async_get_temporary_unit(
-        hass, create_modbus_params(data), data[CONF_UNIT_ID]
-    ) as unit:
-        values = await unit.read_holding_registers(HOLDING_PRODUCT_ID, 1)
-    return values[0]
-
-
 async def async_check_family(
     hass: HomeAssistant,
     data: Mapping[str, Any],
     family: DeviceFamily,
-) -> None:
-    """Prove that the module at the address answers for a family without Product ID.
+) -> int | None:
+    """Prove that the module answers, and read the Product ID from the same window.
 
-    The first profile of the family describes the same layout as every other one,
-    so its readable block is enough to tell a live module from silence. Product ID
-    is not read: the family says the register does not exist.
+    The settings block is the only read of the check: every family builds one, so
+    the request both proves the link and tells the model. A family without the
+    register reports nothing, and the wizard then picks the model by marking.
     """
     profiles = profiles_for_family(family.key)
     if not profiles:
         message = f"family {family.key!r} has no profiles"
         raise ValueError(message)
+    profile = profiles[0]
     async with async_get_temporary_unit(
         hass, create_modbus_params(data), data[CONF_UNIT_ID]
     ) as unit:
-        device = EletechsupDevice(unit, profiles[0])
-        if profiles[0].analog_inputs:
-            await device.async_update_analog()
-        elif device.settings is not None:
-            await device.async_update_settings()
-        else:
-            await device.async_update_state()
+        device = EletechsupDevice(unit, profile)
+        settings = device.settings
+        if settings is None:
+            message = f"family {family.key!r} builds no settings block"
+            raise ValueError(message)
+        await device.async_update(settings)
+        return settings.product_id
 
 
 def create_unique_id(data: Mapping[str, Any]) -> str:

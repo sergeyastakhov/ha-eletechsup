@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from eletechsup_modbus_library import (
-    FAMILY_10IOAXX,
-    DeviceFamily,
-    DeviceProfile,
-    IOAXXLayout,
-    Parity,
-)
+from eletechsup_modbus_library import DeviceProfile, Parity
 from homeassistant import data_entry_flow
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup.const import (
     CONF_BAUDRATE,
     CONF_CONFIRM,
@@ -51,23 +47,12 @@ def _suggested(schema: probatio.Schema, key: str) -> Any:
 
 def _writable_address_profile(*, immediate: bool = True) -> DeviceProfile:
     """A 10IOA08 whose family writes the address instead of using switches."""
-    family = DeviceFamily(
-        key=FAMILY_10IOAXX.key,
-        name=FAMILY_10IOAXX.name,
-        layout=IOAXXLayout,
-        min_address=1,
+    family = make_family(
         max_address=247,
         address_writable=True,
         address_applies_immediately=immediate,
     )
-    return DeviceProfile(
-        family=family,
-        model="10IOA08",
-        name="10IOA08 with a written address",
-        digital_inputs=8,
-        digital_outputs=8,
-        product_ids=(1008,),
-    )
+    return make_profile(family, name="10IOA08 with a written address")
 
 
 async def _open(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
@@ -345,3 +330,41 @@ async def test_address_and_link_changes_use_the_mixed_warning(
 
     assert result["step_id"] == "confirm_mixed"
     assert mock_unit.holding[ADDRESS_REGISTER] == 1
+
+
+async def test_a_form_that_changed_only_the_address_writes_no_link_frame(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
+) -> None:
+    """The address is enough on its own: no speed or parity frame is sent."""
+    family = make_family(
+        max_address=247,
+        address_writable=True,
+        address_applies_immediately=True,
+        baudrate_writable=False,
+        parity_codes=MappingProxyType({}),
+    )
+    profile = make_profile(family, name="10IOA08 with an address on the wire")
+    mock_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.eletechsup.profile_for_model_in_family",
+        return_value=profile,
+    ):
+        assert await hass.config_entries.async_setup(mock_entry.entry_id)
+        await hass.async_block_till_done()
+        result = await _open(hass, mock_entry)
+        assert list(result["data_schema"].schema) == [CONF_UNIT_ID]
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_UNIT_ID: 5},
+        )
+        assert result["step_id"] == "confirm_immediate"
+
+        written: list[Any] = []
+        mock_unit.on_write(written.append)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_CONFIRM: True}
+        )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert [(event.address, event.values) for event in written] == [(ADDRESS_REGISTER, [5])]
+    assert mock_unit.holding[ADDRESS_REGISTER] == 5

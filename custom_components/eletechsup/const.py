@@ -14,7 +14,6 @@ MANUFACTURER: Final = "Eletechsup"
 CONF_TYPE: Final = "type"
 CONF_FAMILY: Final = "family"
 CONF_MODEL: Final = "model"
-CONF_VARIANT: Final = "variant"
 CONF_UNIT_ID: Final = "unit_id"
 CONF_BAUDRATE: Final = "baudrate"
 CONF_PARITY: Final = "parity"
@@ -98,4 +97,5 @@ SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
     "pta9b01",
     "pta9b01_clone",
     "ptdnc04",
+    "pwm8a04",
 )

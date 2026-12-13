@@ -4,7 +4,7 @@ rules:
     comment: send_digital_output_command is registered in async_setup and targets one device entry.
   appropriate-polling:
     status: done
-    comment: The state and the analog block are polled every 5 seconds, the settings once a minute; for a measurement-only family the analog block is the liveness poll.
+    comment: The digital state, the analog block and the PWM block are polled every 5 seconds, the settings once a minute; for a measurement-only family the analog block is the liveness poll, and for the PWM generator its PWM block.
   brands:
     status: done
     comment: brand/icon.png and brand/logo.png ship inside the integration.
@@ -108,10 +108,10 @@ rules:
     comment: The README lists the slow firmware, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed, the documented-only N4AIB16/N4AIC24 and N43VD04 5/20 V, the N43VD04 reverse-polarity and supply limits, and the absent calibration.
   docs-supported-devices:
     status: done
-    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, the N4AIA Product IDs and hardware variants, and the N43VD04 5/10/20 V profiles.
+    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, the N4AIA Product IDs, the N43VD04 5/10/20 V profiles and the PWM8A04 channels; it says which model each documented range is and that the wizard asks for the model only when a family has several.
   docs-supported-functions:
     status: done
-    comment: The README describes the entities, the action, the relation modes, the N4AIA analog sensors and corrections, the N43VD04 voltage sensors and corrections, the N4VIA02 channels, the RYR relays and DIP settings, the bus settings and the nominal range attributes.
+    comment: The README describes the entities, the action, the relation modes, the N4AIA analog sensors and corrections, the N43VD04 voltage sensors and corrections, the N4VIA02 channels, the RYR relays and DIP settings, the PWM8A04 frequency and duty numbers, the bus settings and the nominal range attributes.
   docs-troubleshooting:
     status: done
     comment: The README has a symptom table, from a busy port to the stale translation cache.
@@ -123,7 +123,7 @@ rules:
     comment: One entry is one module at one address; nothing can discover a device later.
   entity-category:
     status: done
-    comment: The relation, the delay, the restart timeout, the unit, the resolution and the corrections carry the config category; reported values are diagnostic, while an analog channel is a primary measurement.
+    comment: The relation, the delay, the restart timeout, the unit, the resolution and the corrections carry the config category; reported values are diagnostic; an analog channel is a primary measurement, and the PWM frequency and duty are operational controls, so they carry no category.
   entity-device-class:
     status: done
     comment: Relays use switch, the delay and the timeout use duration, analog channels use current, voltage and temperature; resistance and a dry-contact input deliberately have none.

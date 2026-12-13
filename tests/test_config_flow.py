@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
+    Blocks,
     DeviceFamily,
     DeviceProfile,
-    IOAXXLayout,
     families,
     profiles_for_family,
 )
@@ -32,7 +32,6 @@ from custom_components.eletechsup.const import (
     CONF_STOPBITS,
     CONF_TYPE,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DOMAIN,
     SUPPORTED_FAMILIES,
     TYPE_SERIAL,
@@ -98,8 +97,8 @@ async def _open_reconfigure(hass: HomeAssistant, entry: MockConfigEntry) -> dict
     )
 
 
-def _profile(model: str, product_id: int, variants: tuple[str, ...] = ()) -> DeviceProfile:
-    """A profile of the family, with variants when the test needs them."""
+def _profile(model: str, product_id: int) -> DeviceProfile:
+    """A profile of the family, as the wizard sees it."""
     return DeviceProfile(
         family=FAMILY_10IOAXX,
         model=model,
@@ -107,7 +106,6 @@ def _profile(model: str, product_id: int, variants: tuple[str, ...] = ()) -> Dev
         digital_inputs=4,
         digital_outputs=4,
         product_ids=(product_id,),
-        variants=variants,
     )
 
 
@@ -259,7 +257,7 @@ async def test_a_wider_family_range_is_accepted(
     wide = DeviceFamily(
         key=FAMILY_10IOAXX.key,
         name="10IOAXX",
-        layout=IOAXXLayout,
+        build=lambda unit, profile: Blocks(),
         min_address=1,
         max_address=247,
     )
@@ -356,95 +354,6 @@ async def test_another_model_can_be_chosen(hass: HomeAssistant, tcp_form: dict[s
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == "10IOA04"
     assert result["title"] == "10IOA04 (192.168.1.50:502 #1)"
-
-
-async def test_a_model_without_variants_has_no_variant_field(
-    hass: HomeAssistant, tcp_form: dict[str, Any]
-) -> None:
-    """The family at hand declares no hardware variants."""
-    result = await _open_link(hass, TYPE_TCP)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
-
-    assert CONF_VARIANT not in result["data_schema"].schema
-
-
-async def test_the_variant_is_asked_and_stored(
-    hass: HomeAssistant, read_product_id: AsyncMock, tcp_form: dict[str, Any]
-) -> None:
-    """A profile with variants gets a required field, and the choice goes into the entry."""
-    profile = _profile("10IOA04", 1004, variants=("a", "b"))
-    read_product_id.return_value = 1004
-    with (
-        patch(PROFILE_PATHS["profile_for_product_id"], return_value=profile),
-        patch(PROFILE_PATHS["profiles_for_family"], return_value=(profile,)),
-        patch(PROFILE_PATHS["require_profile"], return_value=profile),
-    ):
-        result = await _open_link(hass, TYPE_TCP)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
-
-        assert _options(result["data_schema"], CONF_VARIANT) == ["a", "b"]
-        assert _default(result["data_schema"], CONF_VARIANT) is None
-
-        with pytest.raises(data_entry_flow.InvalidData):
-            await hass.config_entries.flow.async_configure(
-                result["flow_id"], {CONF_MODEL: "10IOA04"}
-            )
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_VARIANT: "b"}
-        )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_VARIANT] == "b"
-
-
-async def test_a_single_variant_is_selected_automatically(
-    hass: HomeAssistant, read_product_id: AsyncMock, tcp_form: dict[str, Any]
-) -> None:
-    """One option is not a choice, so no form appears and the value is stored."""
-    profile = _profile("10IOA04", 1004, variants=("only",))
-    read_product_id.return_value = 1004
-    with (
-        patch(PROFILE_PATHS["profile_for_product_id"], return_value=profile),
-        patch(PROFILE_PATHS["profiles_for_family"], return_value=(profile,)),
-        patch(PROFILE_PATHS["require_profile"], return_value=profile),
-    ):
-        result = await _open_link(hass, TYPE_TCP)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_VARIANT] == "only"
-
-
-async def test_changing_to_a_model_with_other_variants_shows_the_form_again(
-    hass: HomeAssistant, read_product_id: AsyncMock, tcp_form: dict[str, Any]
-) -> None:
-    """The variant list must belong to the model that is chosen, so the form is rebuilt."""
-    first = _profile("10IOA04", 1004, variants=("a",))
-    other = _profile("10IOA08", 1008, variants=("x", "y"))
-    read_product_id.return_value = 1004
-    with (
-        patch(PROFILE_PATHS["profile_for_product_id"], return_value=first),
-        patch(PROFILE_PATHS["profiles_for_family"], return_value=(first, other)),
-        patch(PROFILE_PATHS["require_profile"], return_value=other),
-    ):
-        result = await _open_link(hass, TYPE_TCP)
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_MODEL: "10IOA08"}
-        )
-
-        assert result["type"] is FlowResultType.FORM
-        assert CONF_MODEL not in list(result["data_schema"].schema)
-        assert _options(result["data_schema"], CONF_VARIANT) == ["x", "y"]
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_VARIANT: "y"}
-        )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_MODEL] == "10IOA08"
-    assert result["data"][CONF_VARIANT] == "y"
 
 
 @pytest.mark.parametrize(
@@ -662,3 +571,20 @@ def test_every_family_has_a_label(name: str) -> None:
 def test_the_registry_offers_one_connection_per_transport() -> None:
     """The type select comes from the registry, so a transport cannot be forgotten."""
     assert list(TRANSPORTS) == [TYPE_SERIAL, TYPE_TCP]
+
+
+async def test_an_unknown_product_id_falls_back_to_the_only_model(
+    hass: HomeAssistant, read_product_id: AsyncMock, tcp_form: dict[str, Any]
+) -> None:
+    """One profile needs no choice, whatever value the module reports."""
+    profile = _profile("10IOA04", 1004)
+    read_product_id.return_value = 4242
+    with (
+        patch(PROFILE_PATHS["profiles_for_family"], return_value=(profile,)),
+        patch(PROFILE_PATHS["profile_for_product_id"], return_value=None),
+    ):
+        result = await _open_link(hass, TYPE_TCP)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MODEL] == "10IOA04"

@@ -49,24 +49,20 @@
         "title": "Confirm the model",
         "description": "The module reports product ID {product_id}. The model below is the one that value maps to; when the value is not in the family registry, the field is empty and the model has to be picked.",
         "data": {
-          "model": "Model",
-          "variant": "Hardware variant"
+          "model": "Model"
         },
         "data_description": {
-          "model": "Model of the module. Change it when a compatible module reports an unknown product ID.",
-          "variant": "Hardware variant of this model. Read the marking on the board: the module does not report it, and it decides the register map or the sensor type."
+          "model": "Model of the module. Change it when a compatible module reports an unknown product ID."
         }
       },
       "model_by_marking": {
         "title": "Confirm the model",
         "description": "This family does not report the model on the bus. Choose the model printed on the board; without a choice the entry is not created.",
         "data": {
-          "model": "Model",
-          "variant": "Hardware variant"
+          "model": "Model"
         },
         "data_description": {
-          "model": "Model printed on the board.",
-          "variant": "Hardware variant of this model. Read the marking on the board: the module does not report it, and it decides the register map or the sensor type."
+          "model": "Model printed on the board."
         }
       },
       "reconfigure": {
@@ -116,6 +112,12 @@
     "number": {
       "correction": {
         "name": "Correction {channel}"
+      },
+      "duty": {
+        "name": "Duty cycle {channel}"
+      },
+      "frequency": {
+        "name": "Frequency {channel}"
       },
       "restart_timeout": {
         "name": "Restart timeout"
@@ -286,9 +288,6 @@
     },
     "library_error": {
       "message": "The device library failed while talking to the module."
-    },
-    "variant_required": {
-      "message": "The model {model} needs a hardware variant, and this entry has none. Delete the entry and add the module again."
     }
   },
   "issues": {
@@ -398,7 +397,8 @@
         "r4d7g04": "R4D7G04 — 4 relays, 2 inputs and 3 analog channels",
         "n4via02": "N4VIA02 — 2 voltage and current channels",
         "n4aia": "N4AIA — 8/16/24 analog inputs",
-        "n43vd04": "N43VD04 — 4 voltage inputs (5/10/20 V)"
+        "n43vd04": "N43VD04 — 4 voltage inputs (5/10/20 V)",
+        "pwm8a04": "PWM8A04 — three-channel PWM generator"
       }
     },
     "command": {

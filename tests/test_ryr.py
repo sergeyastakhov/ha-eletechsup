@@ -10,9 +10,10 @@ import pytest
 from eletechsup_modbus_library import family_for
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.const import CONF_HOST, CONF_PORT
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 from modbus_connection.mock import MockModbusConnection
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -457,7 +458,7 @@ async def test_diagnostics_of_ryr(hass: HomeAssistant, ryr_unit: MockModbusUnit)
     assert diagnostics["model"] == MODEL
     assert "product_id" not in diagnostics["settings"]
     assert "auto_report_seconds" not in diagnostics["settings"]
-    assert diagnostics["settings"]["bus_address"] == 1
+    assert diagnostics["settings"]["address"] == 1
     assert diagnostics["settings"]["baudrate"] == 9600
     assert diagnostics["state"] == {"outputs_mask": 0}
     assert 0x00FB in diagnostics["raw"]["holding"]
@@ -469,3 +470,38 @@ async def test_the_service_is_registered(hass: HomeAssistant, ryr_unit: MockModb
     await _setup(hass, _entry(MODEL), ryr_unit)
 
     assert hass.services.has_service(DOMAIN, SERVICE_SEND_DIGITAL_OUTPUT_COMMAND)
+
+
+async def test_a_family_without_periods_disables_nothing(
+    hass: HomeAssistant, ryr_unit: MockModbusUnit
+) -> None:
+    """The repair writes no frame for a family whose block declares no period."""
+    entry = await _setup(hass, _entry(MODEL), ryr_unit)
+    writes: list[Any] = []
+    ryr_unit.on_write(writes.append)
+
+    await entry.runtime_data.async_disable_auto_report()
+
+    assert writes == []
+
+
+@pytest.mark.parametrize(
+    ("failure", "key"),
+    [
+        pytest.param(ModbusTimeoutError(), "no_answer", id="no-answer"),
+        pytest.param(
+            ModbusExceptionError(3, "illegal data value"), "device_rejected", id="refused"
+        ),
+    ],
+)
+async def test_a_failed_command_is_reported(
+    hass: HomeAssistant, ryr_unit: MockModbusUnit, failure: Exception, key: str
+) -> None:
+    """A command the module refused and one that never arrived read differently."""
+    entry = await _setup(hass, _entry(MODEL), ryr_unit)
+    ryr_unit.fail_write(0x0000, failure)
+
+    with pytest.raises(HomeAssistantError) as error:
+        await _call_command(hass, _device_id(hass, entry), channel=1, command="toggle")
+
+    assert error.value.translation_key == key

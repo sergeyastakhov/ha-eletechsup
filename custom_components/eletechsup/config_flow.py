@@ -46,7 +46,6 @@ from .const import (
     CONF_STOPBITS,
     CONF_TYPE,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DEFAULT_BAUDRATE,
     DEFAULT_PARITY,
     DEFAULT_UNIT_ID,
@@ -60,7 +59,6 @@ from .const import (
 )
 from .helpers import (
     async_check_family,
-    async_read_product_id,
     create_link_label,
     create_title,
     create_unique_id,
@@ -76,7 +74,7 @@ from .transports import TRANSPORTS, Transport
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from eletechsup_modbus_library import EletechsupDevice
+    from eletechsup_modbus_library import EletechsupDevice, SettingsBlock
 
     from .coordinator import EletechsupCoordinator
 
@@ -182,28 +180,17 @@ def _reconfigure_schema(transport: Transport, family: str) -> Schema:
     return Schema(_link_fields(transport, family_for(family)))
 
 
-def _model_schema(
-    family: str,
-    default_model: str | None,
-    variants: tuple[str, ...],
-    *,
-    include_model: bool,
-) -> Schema:
-    """The model step, built only from fields that have an alternative.
+def _model_schema(family: str, default_model: str | None) -> Schema:
+    """The model step: only the models of the family.
 
     Each documented measurement range is a profile of its own, so the range is
-    picked as a model. A field is present only when there is something to choose:
-    one model or one variant is applied automatically, so asking for it would be
-    a confirmation, not a choice.
+    picked as a model. The step appears only when the family has more than one
+    profile, so the field always has something to choose; a hardware variant is
+    not asked for, because the profile declares none.
     """
-    fields: dict[Any, Any] = {}
-    if include_model:
-        models = [profile.model for profile in profiles_for_family(family)]
-        marker = probatio.Required(CONF_MODEL, default=default_model or "")
-        fields[marker] = _select(models)
-    if len(variants) > 1:
-        fields[probatio.Required(CONF_VARIANT)] = _select(list(variants))
-    return Schema(fields)
+    models = [profile.model for profile in profiles_for_family(family)]
+    marker = probatio.Required(CONF_MODEL, default=default_model or "")
+    return Schema({marker: _select(models)})
 
 
 class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -219,7 +206,6 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         self._family = ""
         self._product_id: int | None = None
         self._proposed_profile: DeviceProfile | None = None
-        self._model_chosen = False
 
     async def async_step_user(
         self,
@@ -259,21 +245,17 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             errors, placeholders = await self._async_check(data)
             if not errors:
                 self._link = data
-                family = family_for(self._family)
                 models = profiles_for_family(self._family)
-                if family.has_product_id:
-                    product_id = self._product_id
-                    assert product_id is not None  # noqa: S101 - set by a successful check
-                    self._proposed_profile = profile_for_product_id(data[CONF_FAMILY], product_id)
-                else:
-                    self._proposed_profile = models[0] if len(models) == 1 else None
+                product_id = self._product_id
+                self._proposed_profile = (
+                    None
+                    if product_id is None
+                    else profile_for_product_id(data[CONF_FAMILY], product_id)
+                )
                 if self._proposed_profile is None and len(models) == 1:
                     self._proposed_profile = models[0]
-                if (
-                    len(models) == 1
-                    and self._proposed_profile is not None
-                    and len(self._proposed_profile.variants) <= 1
-                ):
+                if len(models) == 1:
+                    assert self._proposed_profile is not None  # noqa: S101 - set just above
                     return self._create_entry(self._proposed_profile)
                 return await self.async_step_model()
         schema = _link_schema(transport, self._family)
@@ -289,25 +271,12 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_model(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Confirm the remaining choices of the family."""
+        """Confirm the model of a family with more than one profile."""
         if user_input is None:
             return self._show_model_form()
-        models = profiles_for_family(str(self._link[CONF_FAMILY]))
-        chosen: DeviceProfile
-        if not self._model_chosen and len(models) > 1:
-            chosen = require_profile(user_input[CONF_MODEL])
-            self._proposed_profile = chosen
-            self._model_chosen = True
-        else:
-            proposed = self._proposed_profile
-            assert proposed is not None  # noqa: S101 - set by the previous step
-            chosen = proposed
-        if len(chosen.variants) > 1 and CONF_VARIANT not in user_input:
-            return self._show_model_form()
-        data = {**self._link, CONF_MODEL: chosen.model}
-        if chosen.variants:
-            data[CONF_VARIANT] = user_input[CONF_VARIANT]
-        return self._create_entry(chosen, data)
+        chosen = require_profile(user_input[CONF_MODEL])
+        self._proposed_profile = chosen
+        return self._create_entry(chosen)
 
     async def async_step_model_by_marking(
         self, user_input: dict[str, Any] | None = None
@@ -339,27 +308,21 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Create the entry for a model whose choices are already known."""
         entry_data = {**self._link, CONF_MODEL: profile.model, **(data or {})}
-        if profile.variants and CONF_VARIANT not in entry_data and len(profile.variants) == 1:
-            entry_data[CONF_VARIANT] = profile.variants[0]
         return self.async_create_entry(
             title=create_title(profile.model, entry_data),
             data=entry_data,
         )
 
     def _show_model_form(self) -> ConfigFlowResult:
-        """Ask only for the choices that are still open."""
+        """Ask for the model of this family."""
         proposed = self._proposed_profile
         family = str(self._link[CONF_FAMILY])
-        models = profiles_for_family(family)
-        include_model = len(models) > 1 and not self._model_chosen
         step_id = "model" if family_for(family).has_product_id else "model_by_marking"
         return self.async_show_form(
             step_id=step_id,
             data_schema=_model_schema(
                 family,
                 proposed.model if proposed is not None else None,
-                () if include_model or proposed is None else proposed.variants,
-                include_model=include_model,
             ),
             description_placeholders={
                 "product_id": "—" if self._product_id is None else str(self._product_id)
@@ -422,11 +385,7 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
         extra: dict[str, str] = {}
         family = family_for(str(data.get(CONF_FAMILY, self._family)))
         try:
-            if family.has_product_id:
-                self._product_id = await async_read_product_id(self.hass, data)
-            else:
-                await async_check_family(self.hass, data, family)
-                self._product_id = None
+            self._product_id = await async_check_family(self.hass, data, family)
         except ModbusConnectionError as err:
             _LOGGER.debug("cannot open the link %s: %s", create_unique_id(data), err)
             _LOGGER.debug(
@@ -520,6 +479,17 @@ class EletechsupOptionsFlow(OptionsFlow):
         """The object that reads and writes the module."""
         return self._coordinator.device
 
+    @property
+    def _settings(self) -> SettingsBlock:
+        """The settings block the dialog reads and writes.
+
+        Every family the wizard offers builds one, so the dialog needs no
+        fallback: a module without settings has nothing to configure here.
+        """
+        settings = self._device.settings
+        assert settings is not None  # noqa: S101 - every offered family builds one
+        return settings
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the bus values the profile allows to write."""
         device = self._device
@@ -532,19 +502,19 @@ class EletechsupOptionsFlow(OptionsFlow):
                 values[CONF_PARITY] = str(user_input[CONF_PARITY])
             if family.address_writable:
                 values[CONF_UNIT_ID] = int(user_input[CONF_UNIT_ID])
-            if self._unchanged(values, device):
+            if self._unchanged(values):
                 return self.async_create_entry(data={})
             self._new_values = values
             return await self._async_confirm(self._confirm_step(values, device), None)
-        parity = device.parity
+        settings = self._settings
+        parity = settings.parity
         suggested: dict[str, Any] = {}
         if family.baudrate_writable:
-            suggested[CONF_BAUDRATE] = str(device.baudrate or DEFAULT_BAUDRATE)
+            suggested[CONF_BAUDRATE] = str(settings.baudrate or DEFAULT_BAUDRATE)
         if family.parity_codes:
             suggested[CONF_PARITY] = DEFAULT_PARITY if parity is None else OPTION_BY_PARITY[parity]
         if family.address_writable:
-            address = device.settings_snapshot.address
-            suggested[CONF_UNIT_ID] = address or DEFAULT_UNIT_ID
+            suggested[CONF_UNIT_ID] = settings.address or DEFAULT_UNIT_ID
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
@@ -599,15 +569,15 @@ class EletechsupOptionsFlow(OptionsFlow):
     def _confirm_step(self, values: dict[str, Any], device: EletechsupDevice) -> str:
         """Choose the warning that matches the fields the user changed."""
         family = device.profile.family
+        settings = self._settings
         address_changed = (
-            values.get(CONF_UNIT_ID) is not None
-            and values[CONF_UNIT_ID] != device.settings_snapshot.address
+            values.get(CONF_UNIT_ID) is not None and values[CONF_UNIT_ID] != settings.address
         )
         baudrate_changed = (
-            values.get(CONF_BAUDRATE) is not None and values[CONF_BAUDRATE] != device.baudrate
+            values.get(CONF_BAUDRATE) is not None and values[CONF_BAUDRATE] != settings.baudrate
         )
         parity_changed = values.get(CONF_PARITY) is not None and (
-            device.parity is None or values[CONF_PARITY] != OPTION_BY_PARITY[device.parity]
+            settings.parity is None or values[CONF_PARITY] != OPTION_BY_PARITY[settings.parity]
         )
         link_changed = baudrate_changed or parity_changed
         immediate = (address_changed and family.address_applies_immediately) or (
@@ -622,15 +592,16 @@ class EletechsupOptionsFlow(OptionsFlow):
             return "confirm_immediate"
         return "confirm"
 
-    def _unchanged(self, values: dict[str, Any], device: EletechsupDevice) -> bool:
+    def _unchanged(self, values: dict[str, Any]) -> bool:
         """Whether the module already stores exactly these values."""
+        settings = self._settings
         baudrate = values.get(CONF_BAUDRATE)
-        if baudrate is not None and baudrate != device.baudrate:
+        if baudrate is not None and baudrate != settings.baudrate:
             return False
         option = values.get(CONF_PARITY)
         if option is not None:
-            parity = device.parity
+            parity = settings.parity
             if parity is None or option != OPTION_BY_PARITY[parity]:
                 return False
         address = values.get(CONF_UNIT_ID)
-        return address is None or address == device.settings_snapshot.address
+        return address is None or address == settings.address

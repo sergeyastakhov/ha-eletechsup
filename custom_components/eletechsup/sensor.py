@@ -6,6 +6,13 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from eletechsup_modbus_library import (
+    AutoReportSettingsBlock,
+    DualAutoReportSettingsBlock,
+    TemperatureUnit,
+)
+from eletechsup_modbus_library.families.family_pt21a01 import PT21A01SettingsBlock
+from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -26,7 +33,13 @@ from .entity import EletechsupEntity
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from eletechsup_modbus_library import EletechsupDevice
+    from eletechsup_modbus_library import (
+        AnalogBlock,
+        AnalogChannel,
+        AnalogChannelSpec,
+        DeviceFamily,
+        SettingsBlock,
+    )
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -64,64 +77,81 @@ DISABLED_QUANTITIES = frozenset({"resistance"})
 
 @dataclass(frozen=True, kw_only=True)
 class EletechsupSensorDescription(SensorEntityDescription):
-    """One diagnostic value, read from the module object."""
-
-    value_fn: Callable[[EletechsupDevice], Any]
+    """One diagnostic value of the settings block, without its reader."""
 
 
-SENSORS: tuple[EletechsupSensorDescription, ...] = (
-    EletechsupSensorDescription(
-        key="product_id",
-        translation_key="product_id",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda device: device.settings_snapshot.product_id,
-    ),
-    EletechsupSensorDescription(
-        key="bus_address",
-        translation_key="bus_address",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda device: device.settings_snapshot.address,
-    ),
-    EletechsupSensorDescription(
-        key="baudrate",
-        translation_key="baudrate",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda device: device.baudrate,
-    ),
-    EletechsupSensorDescription(
-        key="parity",
-        translation_key="parity",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        device_class=SensorDeviceClass.ENUM,
-        options=list(PARITY_STATES),
-        value_fn=lambda device: None if device.parity is None else device.parity.name.lower(),
-    ),
+PRODUCT_ID = EletechsupSensorDescription(
+    key="product_id",
+    translation_key="product_id",
+    entity_category=EntityCategory.DIAGNOSTIC,
 )
 
-#: One diagnostic sensor per auto-report field the profile declares.
-AUTO_REPORT_SENSORS: dict[str, EletechsupSensorDescription] = {
-    "auto_report": EletechsupSensorDescription(
-        key="auto_report",
-        translation_key="auto_report",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        value_fn=lambda device: device.settings_snapshot.auto_report_seconds,
-    ),
-    "auto_report_ai": EletechsupSensorDescription(
-        key="auto_report_ai",
-        translation_key="auto_report_ai",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        value_fn=lambda device: device.settings_snapshot.auto_report_ai_seconds,
-    ),
-    "auto_report_di": EletechsupSensorDescription(
-        key="auto_report_di",
-        translation_key="auto_report_di",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        value_fn=lambda device: device.settings_snapshot.auto_report_di_seconds,
-    ),
-}
+BUS_ADDRESS = EletechsupSensorDescription(
+    key="bus_address",
+    translation_key="bus_address",
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
+BAUDRATE = EletechsupSensorDescription(
+    key="baudrate",
+    translation_key="baudrate",
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
+PARITY = EletechsupSensorDescription(
+    key="parity",
+    translation_key="parity",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    device_class=SensorDeviceClass.ENUM,
+    options=list(PARITY_STATES),
+)
+
+AUTO_REPORT = EletechsupSensorDescription(
+    key="auto_report",
+    translation_key="auto_report",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    native_unit_of_measurement=UnitOfTime.SECONDS,
+)
+
+AUTO_REPORT_AI = EletechsupSensorDescription(
+    key="auto_report_ai",
+    translation_key="auto_report_ai",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    native_unit_of_measurement=UnitOfTime.SECONDS,
+)
+
+AUTO_REPORT_DI = EletechsupSensorDescription(
+    key="auto_report_di",
+    translation_key="auto_report_di",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    native_unit_of_measurement=UnitOfTime.SECONDS,
+)
+
+
+def _diagnostics(
+    settings: SettingsBlock, family: DeviceFamily
+) -> list[tuple[EletechsupSensorDescription, Callable[[], Any]]]:
+    """Pair every value this module reports about itself with its reader.
+
+    The block type decides which periods exist, so a family with a single report
+    period gets one sensor and a family with two gets two; the family description
+    decides whether Product ID and parity exist at all.
+    """
+    pairs: list[tuple[EletechsupSensorDescription, Callable[[], Any]]] = []
+    if family.has_product_id:
+        pairs.append((PRODUCT_ID, lambda: settings.product_id))
+    pairs.append((BUS_ADDRESS, lambda: settings.address))
+    pairs.append((BAUDRATE, lambda: settings.baudrate))
+    if family.parity_codes:
+        pairs.append(
+            (PARITY, lambda: None if settings.parity is None else settings.parity.name.lower())
+        )
+    if isinstance(settings, DualAutoReportSettingsBlock):
+        pairs.append((AUTO_REPORT_AI, lambda: settings.auto_report_ai_seconds))
+        pairs.append((AUTO_REPORT_DI, lambda: settings.auto_report_di_seconds))
+    elif isinstance(settings, AutoReportSettingsBlock):
+        pairs.append((AUTO_REPORT, lambda: settings.auto_report_seconds))
+    return pairs
 
 
 async def async_setup_entry(
@@ -134,23 +164,17 @@ async def async_setup_entry(
     entities: list[SensorEntity] = []
     settings = coordinator.device.settings
     if settings is not None:
-        family = coordinator.device.profile.family
-        for description in SENSORS:
-            if description.key == "product_id" and not family.has_product_id:
-                continue
-            if description.key == "parity" and not hasattr(settings, "parity_code"):
-                continue
-            entities.append(EletechsupDiagnostic(coordinator, description))
         entities.extend(
-            EletechsupDiagnostic(coordinator, description)
-            for field, description in AUTO_REPORT_SENSORS.items()
-            if hasattr(settings, field)
+            EletechsupDiagnostic(coordinator, description, read)
+            for description, read in _diagnostics(settings, coordinator.device.profile.family)
         )
-    entities.extend(
-        EletechsupAnalogSensor(coordinator, channel)
-        for channel, spec in enumerate(coordinator.device.profile.analog_inputs)
-        if spec.quantity in ANALOG_UNITS
-    )
+    analog = coordinator.device.analog
+    if analog is not None:
+        entities.extend(
+            EletechsupAnalogSensor(coordinator, analog, channel)
+            for channel in analog.inputs
+            if channel.spec.quantity in ANALOG_UNITS
+        )
     async_add_entities(entities)
 
 
@@ -167,15 +191,17 @@ class EletechsupDiagnostic(EletechsupEntity, SensorEntity):
         self,
         coordinator: EletechsupCoordinator,
         description: EletechsupSensorDescription,
+        read: Callable[[], Any],
     ) -> None:
-        """Bind the entity to one description."""
+        """Bind the entity to one description and to the settings of this module."""
         super().__init__(coordinator, description.key)
         self.entity_description = description
+        self._read = read
 
     @property
     def native_value(self) -> Any:
         """The value from the last settings read."""
-        return self.entity_description.value_fn(self.coordinator.device)
+        return self._read()
 
 
 class EletechsupAnalogSensor(EletechsupEntity, SensorEntity):
@@ -187,23 +213,24 @@ class EletechsupAnalogSensor(EletechsupEntity, SensorEntity):
     none for resistance; the unit says what the value is.
     """
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: int) -> None:
-        """Bind the entity to one analog channel, counted from zero in code."""
-        spec = coordinator.device.profile.analog_inputs[channel]
+    def __init__(
+        self,
+        coordinator: EletechsupCoordinator,
+        analog: AnalogBlock,
+        channel: AnalogChannel,
+    ) -> None:
+        """Bind the entity to one analog channel of the block."""
+        spec = channel.spec
         super().__init__(coordinator, f"analog_{spec.key}")
         self.channel = channel
-        self._spec = spec
+        self._spec: AnalogChannelSpec = spec
         unit, device_class = ANALOG_UNITS[spec.quantity]
         self._attr_device_class = device_class
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_entity_registry_enabled_default = spec.quantity not in DISABLED_QUANTITIES
         self._unit = unit
         self._attr_native_unit_of_measurement = unit
-        peers = [
-            other
-            for other in coordinator.device.profile.analog_inputs
-            if other.quantity == spec.quantity
-        ]
+        peers = [other for other in analog.inputs if other.spec.quantity == spec.quantity]
         single_key, many_key = ANALOG_KEYS[spec.quantity]
         if spec.quantity in ("current", "voltage"):
             self._attr_translation_key = single_key
@@ -212,20 +239,23 @@ class EletechsupAnalogSensor(EletechsupEntity, SensorEntity):
             self._attr_translation_key = single_key
         else:
             self._attr_translation_key = many_key
-            self._attr_translation_placeholders = {"channel": str(peers.index(spec) + 1)}
+            self._attr_translation_placeholders = {"channel": str(peers.index(channel) + 1)}
 
     @property
     def native_value(self) -> float | None:
         """The decoded value from the last analog poll."""
-        return self.coordinator.device.analog_input(self.channel)
+        return self.channel.value
 
     @property
     def native_unit_of_measurement(self) -> str:
         """The unit the device currently reports temperature in."""
         if self._spec.quantity != "temperature":
             return self._unit
-        setting = getattr(self.coordinator.device.settings, "temperature_unit", None)
-        if setting == 1:
+        settings = self.coordinator.device.settings
+        if (
+            isinstance(settings, PT21A01SettingsBlock)
+            and settings.temperature_unit is TemperatureUnit.FAHRENHEIT
+        ):
             return UnitOfTemperature.FAHRENHEIT
         return UnitOfTemperature.CELSIUS
 
@@ -238,12 +268,15 @@ class EletechsupAnalogSensor(EletechsupEntity, SensorEntity):
     def _scale(self) -> float:
         """The scale in force, which a device setting may change."""
         spec = self._spec
-        if spec.scale_setting is None:
+        settings = self.coordinator.device.settings
+        if not spec.scale_values or not isinstance(settings, PTDNC04SettingsBlock):
             return spec.scale
-        setting = getattr(self.coordinator.device.settings, spec.scale_setting, None)
-        if not isinstance(setting, int):
-            return spec.scale
-        return dict(spec.scale_values).get(setting, spec.scale)
+        resolution = settings.resolution
+        return (
+            spec.scale
+            if resolution is None
+            else dict(spec.scale_values).get(int(resolution), spec.scale)
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

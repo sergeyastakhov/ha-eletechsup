@@ -1,15 +1,22 @@
-"""The answer delay: a number the long lines need."""
+"""Numbers of a module: the answer delay, the restart timeout and the corrections."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from eletechsup_modbus_library import EletechsupError
+from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency, UnitOfTime
+from homeassistant.exceptions import HomeAssistantError
+from modbus_connection import ModbusError
 
+from .const import DOMAIN
+from .coordinator import write_error
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
+    from eletechsup_modbus_library import AnalogChannel, PwmChannel, SettingsBlock
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -30,16 +37,19 @@ async def async_setup_entry(
     settings = device.settings
     if settings is None:
         return
+    family = device.profile.family
     entities: list[NumberEntity] = []
-    if hasattr(settings, "return_time"):
-        entities.append(EletechsupReturnTime(coordinator))
-    if hasattr(settings, "timeout"):
-        entities.append(EletechsupRestartTimeout(coordinator))
-    if device.profile.family.correction_readback and device.corrections is not None:
-        entities.extend(
-            EletechsupCorrection(coordinator, channel)
-            for channel in range(len(device.profile.analog_inputs))
-        )
+    if family.has_return_time:
+        entities.append(EletechsupReturnTime(coordinator, settings))
+    if isinstance(settings, PTDNC04SettingsBlock):
+        entities.append(EletechsupRestartTimeout(coordinator, settings))
+    pwm = device.pwm
+    if pwm is not None:
+        entities.extend(EletechsupPwmFrequency(coordinator, channel) for channel in pwm.outputs)
+        entities.extend(EletechsupPwmDuty(coordinator, channel) for channel in pwm.outputs)
+    analog = device.analog
+    if analog is not None and family.correction is not None and family.correction_readback:
+        entities.extend(EletechsupCorrection(coordinator, channel) for channel in analog.inputs)
     async_add_entities(entities)
 
 
@@ -64,22 +74,35 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     _attr_native_min_value = 0
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: SettingsBlock) -> None:
         """Bind the entity to the settings block and to the family's step."""
         super().__init__(coordinator, "return_time")
         family = coordinator.device.profile.family
         self._attr_native_step = family.bus_delay_step_ms
         self._attr_native_max_value = family.max_return_time_steps * family.bus_delay_step_ms
+        self._settings = settings
 
     @property
     def native_value(self) -> float | None:
         """The delay from the last settings read, in milliseconds."""
-        value = self.coordinator.device.settings_snapshot.return_time_ms
+        value = self._settings.return_time_ms
         return None if value is None else float(value)
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the delay; the library converts the family's steps."""
-        await self.coordinator.async_set_return_time(round(value))
+        try:
+            await self._settings.set_return_time(round(value))
+        except ValueError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_step",
+                translation_placeholders={
+                    "step": str(self.coordinator.device.profile.family.bus_delay_step_ms),
+                },
+            ) from err
+        except (ModbusError, EletechsupError) as err:
+            raise write_error(err) from err
+        self.coordinator.async_set_updated_data(None)
 
 
 class EletechsupRestartTimeout(EletechsupEntity, NumberEntity):
@@ -100,19 +123,24 @@ class EletechsupRestartTimeout(EletechsupEntity, NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: PTDNC04SettingsBlock) -> None:
         """Bind the entity to the settings block of the module."""
         super().__init__(coordinator, "restart_timeout")
+        self._settings = settings
 
     @property
     def native_value(self) -> float | None:
         """The timeout from the last settings read, in seconds."""
-        value = getattr(self.coordinator.device.settings, "timeout", None)
+        value = self._settings.timeout
         return None if value is None else float(value)
 
     async def async_set_native_value(self, value: float) -> None:
-        """Write the timeout; the coordinator confirms it by reading it back."""
-        await self.coordinator.async_set_restart_timeout(round(value))
+        """Write the timeout; the library confirms it by reading it back."""
+        try:
+            await self._settings.set_timeout(round(value))
+        except (ModbusError, EletechsupError) as err:
+            raise write_error(err) from err
+        self.coordinator.async_set_updated_data(None)
 
 
 class EletechsupCorrection(EletechsupEntity, NumberEntity):
@@ -131,9 +159,9 @@ class EletechsupCorrection(EletechsupEntity, NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: int) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, channel: AnalogChannel) -> None:
         """Bind the entity to one analog channel of the profile."""
-        spec = coordinator.device.profile.analog_inputs[channel]
+        spec = channel.spec
         super().__init__(coordinator, f"correction_{spec.key}")
         self.channel = channel
         self._attr_translation_placeholders = {
@@ -143,9 +171,84 @@ class EletechsupCorrection(EletechsupEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         """The coefficient from the last read, not a guess from the write."""
-        value = self.coordinator.device.correction(self.channel)
+        value = self.channel.correction
         return None if value is None else float(value)
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the coefficient; the library confirms it by reading it back."""
-        await self.coordinator.async_set_correction(self.channel, round(value))
+        await self.coordinator.async_set_correction(self.channel.index, round(value))
+
+
+class EletechsupPwmFrequency(EletechsupEntity, NumberEntity):
+    """The frequency of one PWM channel, in hertz.
+
+    Zero hertz is a value, not a missing one: the device holds the channel low,
+    which is how a channel is switched off. The limits come from the profile, and
+    the device refuses anything above its documented maximum.
+    """
+
+    _attr_translation_key = "frequency"
+    _attr_device_class = NumberDeviceClass.FREQUENCY
+    _attr_native_unit_of_measurement = UnitOfFrequency.HERTZ
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmChannel) -> None:
+        """Bind the entity to one PWM channel of the block."""
+        super().__init__(coordinator, f"frequency_{channel.key}")
+        self.channel = channel
+        self._attr_native_min_value = channel.spec.frequency_min
+        self._attr_native_max_value = channel.spec.frequency_max
+        self._attr_translation_placeholders = {"channel": channel.terminal or channel.key}
+
+    @property
+    def native_value(self) -> float | None:
+        """The frequency from the last poll, in hertz."""
+        value = self.channel.frequency
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write the frequency; the library confirms it by reading the block back."""
+        await self.coordinator.async_set_pwm_frequency(self.channel.index, round(value))
+
+    @property
+    def available(self) -> bool:
+        """A PWM channel follows the poll of its block, not the digital one."""
+        return super().available and self.coordinator.pwm_ok
+
+
+class EletechsupPwmDuty(EletechsupEntity, NumberEntity):
+    """The duty cycle of one PWM channel, in whole percent.
+
+    Home Assistant has no device class for a duty cycle, so the entity carries the
+    unit alone; a slider suits the short 0-100 range, while the frequency of the
+    same channel is a box.
+    """
+
+    _attr_translation_key = "duty"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmChannel) -> None:
+        """Bind the entity to one PWM channel of the block."""
+        super().__init__(coordinator, f"duty_{channel.key}")
+        self.channel = channel
+        self._attr_native_min_value = channel.spec.duty_min
+        self._attr_native_max_value = channel.spec.duty_max
+        self._attr_translation_placeholders = {"channel": channel.terminal or channel.key}
+
+    @property
+    def native_value(self) -> float | None:
+        """The duty cycle from the last poll, in percent."""
+        value = self.channel.duty
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write the duty cycle; the library confirms it by reading the block back."""
+        await self.coordinator.async_set_pwm_duty(self.channel.index, round(value))
+
+    @property
+    def available(self) -> bool:
+        """A PWM channel follows the poll of its block, not the digital one."""
+        return super().available and self.coordinator.pwm_ok

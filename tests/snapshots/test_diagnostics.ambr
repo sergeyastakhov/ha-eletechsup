@@ -31,12 +31,12 @@
       }),
     }),
     'settings': dict({
+      'address': 1,
       'auto_report_seconds': 0,
       'baudrate': 9600,
-      'bus_address': 1,
-      'parity': 'NONE',
+      'parity': 0,
       'product_id': 1008,
-      'relation': 'UNRELATED',
+      'relation': 0,
       'return_time_ms': 0,
     }),
     'state': dict({

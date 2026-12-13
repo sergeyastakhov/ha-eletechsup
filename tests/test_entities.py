@@ -217,12 +217,12 @@ async def test_a_library_failure_is_reported(
 ) -> None:
     """A library error without its own translation still names the channel."""
     relay = _entity_id(hass, loaded_entry, "switch", "relay_1")
-    device = loaded_entry.runtime_data.device
+    digital = loaded_entry.runtime_data.device.digital
 
     with (
         patch.object(
-            device,
-            "async_set_digital_output",
+            digital,
+            "write_output",
             side_effect=UnsupportedOperationError("10IOA08", "output"),
         ),
         pytest.raises(HomeAssistantError) as error,
@@ -278,3 +278,19 @@ async def test_the_state_of_every_entity_is_snapshotted(
     }
 
     assert states == snapshot
+
+
+async def test_a_reader_has_no_correction_to_write(loaded_entry: MockConfigEntry) -> None:
+    """A family without analog channels refuses a correction before any frame."""
+    with pytest.raises(HomeAssistantError) as error:
+        await loaded_entry.runtime_data.async_set_correction(0, 1000)
+
+    assert error.value.translation_key == "library_error"
+
+
+async def test_a_relay_family_has_no_pwm_to_write(loaded_entry: MockConfigEntry) -> None:
+    """A family without a PWM block refuses a setpoint before any frame."""
+    with pytest.raises(HomeAssistantError) as error:
+        await loaded_entry.runtime_data.async_set_pwm_frequency(0, 1000)
+
+    assert error.value.translation_key == "library_error"

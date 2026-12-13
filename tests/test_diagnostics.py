@@ -5,16 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
-from eletechsup_modbus_library import (
-    FAMILY_10IOAXX,
-    DeviceFamily,
-    DeviceProfile,
-    IOAXXLayout,
-)
+from eletechsup_modbus_library import FAMILY_10IOAXX
 from homeassistant.const import CONF_DEVICE
 from modbus_connection import ModbusTimeoutError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup.const import (
     CONF_BAUDRATE,
     CONF_FAMILY,
@@ -104,14 +100,8 @@ async def test_the_chosen_model_is_shown_next_to_the_device_one(
     hass: HomeAssistant, mock_unit: MockModbusUnit
 ) -> None:
     """A model picked by hand stays visible next to what the module reports."""
-    manual = DeviceProfile(
-        family=DeviceFamily(
-            key=FAMILY_10IOAXX.key,
-            name=FAMILY_10IOAXX.name,
-            layout=IOAXXLayout,
-            min_address=1,
-            max_address=63,
-        ),
+    manual = make_profile(
+        make_family(),
         model="10IOA04",
         name="10IOA04 picked by hand",
         digital_inputs=4,

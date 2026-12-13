@@ -5,11 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library import (
-    EletechsupDevice,
-    UnknownVariantError,
-    profile_for_model_in_family,
-)
+from eletechsup_modbus_library import EletechsupDevice, profile_for_model_in_family
 from homeassistant.components.modbus import async_get_unit
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import ConfigEntryError, HomeAssistantError
@@ -20,7 +16,6 @@ from .const import (
     CONF_FAMILY,
     CONF_MODEL,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DOMAIN,
     ISSUE_AUTO_REPORT_ENABLED,
     ISSUE_LINK_SETTINGS_MISMATCH,
@@ -93,7 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
             translation_key="connection_conflict",
             translation_placeholders={"link": create_link_label(entry.data)},
         ) from err
-    device = _create_device(entry, unit, profile)
+    device = _create_device(unit, profile)
     coordinator = EletechsupCoordinator(hass, entry, device)
 
     await coordinator.async_config_entry_first_refresh()
@@ -103,30 +98,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
     return True
 
 
-def _create_device(
-    entry: EletechsupConfigEntry,
-    unit: ModbusUnit,
-    profile: DeviceProfile,
-) -> EletechsupDevice:
-    """Build the device object and explain a missing hardware choice.
+def _create_device(unit: ModbusUnit, profile: DeviceProfile) -> EletechsupDevice:
+    """Build the device object of one profile.
 
-    A variant or sensor type is part of the profile contract, and the module does
-    not report it on the bus, so an entry without the required value cannot be
-    served: the user is told to add the device again instead of the library
-    raising an unexplained error.
+    The object carries no hardware variant any more: a documented difference
+    that changes neither the register map nor the decode is a family fact, and a
+    different range is a profile of its own.
     """
-    try:
-        return EletechsupDevice(
-            unit,
-            profile,
-            variant=entry.data.get(CONF_VARIANT),
-        )
-    except UnknownVariantError as err:
-        raise ConfigEntryError(
-            translation_domain=DOMAIN,
-            translation_key="variant_required",
-            translation_placeholders={"model": profile.model},
-        ) from err
+    return EletechsupDevice(unit, profile)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:

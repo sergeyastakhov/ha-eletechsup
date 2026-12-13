@@ -10,6 +10,7 @@ from homeassistant.components.switch.const import SwitchDeviceClass
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
+    from eletechsup_modbus_library import DigitalOutput
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -26,10 +27,10 @@ async def async_setup_entry(
 ) -> None:
     """Add one switch per digital output, the same way for every model."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        EletechsupRelay(coordinator, channel)
-        for channel in range(coordinator.device.profile.digital_outputs)
-    )
+    digital = coordinator.device.digital
+    if digital is None:
+        return
+    async_add_entities(EletechsupRelay(coordinator, output) for output in digital.outputs)
 
 
 class EletechsupRelay(EletechsupEntity, SwitchEntity):
@@ -43,11 +44,12 @@ class EletechsupRelay(EletechsupEntity, SwitchEntity):
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_translation_key = "relay"
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: int) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, output: DigitalOutput) -> None:
         """Bind the entity to one output, counted from zero in code and one in names."""
-        super().__init__(coordinator, f"relay_{channel + 1}")
-        self.channel = channel
-        self._attr_translation_placeholders = {"channel": str(channel + 1)}
+        super().__init__(coordinator, f"relay_{output.index + 1}")
+        self.channel = output.index
+        self._output = output
+        self._attr_translation_placeholders = {"channel": str(output.index + 1)}
         self._written: bool | None = None
 
     @property
@@ -55,7 +57,7 @@ class EletechsupRelay(EletechsupEntity, SwitchEntity):
         """The value from the last poll, or the one just written."""
         if self._written is not None:
             return self._written
-        return self.coordinator.device.digital_output(self.channel)
+        return self._output.value
 
     async def async_turn_on(self, **kwargs: Any) -> None:  # noqa: ARG002
         """Switch the relay on."""

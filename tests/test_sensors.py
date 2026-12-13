@@ -5,14 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from eletechsup_modbus_library import (
-    FAMILY_10IOAXX,
-    DeviceFamily,
-    DeviceProfile,
-    IOAXXLayout,
-)
 from homeassistant.helpers import entity_registry as er
+from modbus_connection import ModbusTimeoutError
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup.const import DOMAIN
 
 if TYPE_CHECKING:
@@ -78,20 +74,8 @@ async def test_no_diagnostics_without_the_settings_block(
     hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
     """A family without the service block has none of these values to report."""
-    without_block = DeviceProfile(
-        family=DeviceFamily(
-            key=FAMILY_10IOAXX.key,
-            name=FAMILY_10IOAXX.name,
-            layout=IOAXXLayout,
-            min_address=1,
-            max_address=63,
-            has_service_block=False,
-        ),
-        model="10IOA08",
-        name="10IOA08 without the settings block",
-        digital_inputs=8,
-        digital_outputs=8,
-        product_ids=(1008,),
+    without_block = make_profile(
+        make_family(with_settings=False), name="10IOA08 without the settings block"
     )
     mock_entry.add_to_hass(hass)
 
@@ -120,3 +104,18 @@ async def test_a_value_arrives_with_the_next_settings_read(
     await hass.async_block_till_done()
 
     assert hass.states.get(_entity_id(hass, loaded_entry, "auto_report")).state == "30"
+
+
+async def test_a_failed_settings_read_keeps_the_entities(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_unit: MockModbusUnit
+) -> None:
+    """The entity set follows the block type, so a lost window removes no entity."""
+    entity_id = _entity_id(hass, loaded_entry, "bus_address")
+    mock_unit.fail_read(0x00F7, ModbusTimeoutError())
+
+    for _ in range(12):
+        await loaded_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id) is not None
+    assert hass.states.get(entity_id).state == "1"

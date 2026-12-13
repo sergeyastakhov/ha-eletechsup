@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from eletechsup_modbus_library import profiles_for_family
+from eletechsup_modbus_library import (
+    profiles_for_family,
+)
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
@@ -32,7 +34,6 @@ from custom_components.eletechsup.const import (
     CONF_PARITY,
     CONF_TYPE,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DOMAIN,
     ISSUE_AUTO_REPORT_ENABLED,
 )
@@ -62,21 +63,7 @@ RESOLUTION_REGISTER = 0x00F5
 PARITY_REGISTER = 0x00FF
 
 
-#: Hardware choices each family in this module needs: the range is a profile, and
-#: only PTDNC04 has a variant (the sensor type).
-DEFAULT_CHOICES: dict[str, dict[str, str]] = {
-    PT21A01: {},
-    PTA9B01: {},
-    PTA9B01_CLONE: {},
-    PTDNC04: {CONF_VARIANT: "PT100"},
-}
-
-
-def _entry(
-    family: str,
-    model: str,
-    choices: dict[str, str] | None = None,
-) -> MockConfigEntry:
+def _entry(family: str, model: str) -> MockConfigEntry:
     """An entry for one temperature reader behind a TCP gateway."""
     data: dict[str, Any] = {
         CONF_TYPE: "tcp",
@@ -86,7 +73,6 @@ def _entry(
         CONF_UNIT_ID: 1,
         CONF_MODEL: model,
     }
-    data.update(DEFAULT_CHOICES[family] if choices is None else choices)
     return MockConfigEntry(
         domain=DOMAIN,
         title=f"{model} (192.168.1.50:502 #1)",
@@ -474,10 +460,9 @@ async def test_the_diagnostics_carry_the_temperature_settings(
     settings = diagnostics["settings"]
 
     assert settings["resolution"] == 0
-    assert settings["timeout_seconds"] == 0
+    assert settings["timeout"] == 0
     assert "temperature_unit" not in settings
     assert diagnostics["model"] == PTDNC04_MODEL
-    assert diagnostics["variant"] == "PT100"
 
 
 async def test_a_family_without_product_id_reports_a_check_refusal(
@@ -572,16 +557,12 @@ async def test_a_stale_flow_for_another_link_survives(hass: HomeAssistant) -> No
 async def test_a_single_model_without_hardware_choices_skips_the_model_step(
     hass: HomeAssistant,
 ) -> None:
-    """The clone declares neither variants nor sensor types, so there is nothing to ask."""
+    """The clone has a single model, so there is nothing to ask."""
     with (
         patch(
             "custom_components.eletechsup.config_flow.async_check_family",
             new_callable=AsyncMock,
         ),
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
-            new_callable=AsyncMock,
-        ) as read,
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         result = await hass.config_entries.flow.async_configure(
@@ -595,19 +576,13 @@ async def test_a_single_model_without_hardware_choices_skips_the_model_step(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == "PTA9B01 clone"
     assert result["data"][CONF_FAMILY] == PTA9B01_CLONE
-    assert CONF_VARIANT not in result["data"]
-    read.assert_not_awaited()
 
 
-async def test_a_single_model_with_variants_asks_for_the_variant(hass: HomeAssistant) -> None:
-    """PTDNC04 has one profile per range, and the sensor type is its variant."""
+async def test_ptdnc04_asks_for_the_range_and_nothing_else(hass: HomeAssistant) -> None:
+    """PTDNC04 has one profile per range, and the sensor type is not a choice."""
     with (
         patch(
             "custom_components.eletechsup.config_flow.async_check_family",
-            new_callable=AsyncMock,
-        ),
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
             new_callable=AsyncMock,
         ),
     ):
@@ -622,32 +597,24 @@ async def test_a_single_model_with_variants_asks_for_the_variant(hass: HomeAssis
 
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "model_by_marking"
-        assert "sensor_type" not in list(result["data_schema"].schema)
+        assert [profile.model for profile in profiles_for_family(PTDNC04)] == [
+            "PTDNC04 A",
+            "PTDNC04 B",
+        ]
 
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_MODEL: PTDNC04_MODEL}
         )
-        assert result["type"] is FlowResultType.FORM
-        assert CONF_VARIANT in list(result["data_schema"].schema)
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_VARIANT: "PT1000"}
-        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == PTDNC04_MODEL
-    assert result["data"][CONF_VARIANT] == "PT1000"
 
 
 async def test_a_family_with_two_ranges_asks_for_the_model(hass: HomeAssistant) -> None:
-    """PTA9B01 has two range profiles and no variant."""
+    """PTA9B01 has two range profiles, so the range is the model to pick."""
     with (
         patch(
             "custom_components.eletechsup.config_flow.async_check_family",
-            new_callable=AsyncMock,
-        ),
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
             new_callable=AsyncMock,
         ),
     ):
@@ -662,7 +629,6 @@ async def test_a_family_with_two_ranges_asks_for_the_model(hass: HomeAssistant) 
 
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "model_by_marking"
-        assert CONF_VARIANT not in list(result["data_schema"].schema)
         marker = next(item for item in result["data_schema"].schema if item == CONF_MODEL)
         default = getattr(marker, "default", None)
         assert (default() if callable(default) else default) == ""
@@ -677,7 +643,6 @@ async def test_a_family_with_two_ranges_asks_for_the_model(hass: HomeAssistant) 
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == "PTA9B01 A"
-    assert CONF_VARIANT not in result["data"]
 
 
 async def test_the_model_step_requires_an_explicit_choice(hass: HomeAssistant) -> None:
@@ -685,10 +650,6 @@ async def test_the_model_step_requires_an_explicit_choice(hass: HomeAssistant) -
     with (
         patch(
             "custom_components.eletechsup.config_flow.async_check_family",
-            new_callable=AsyncMock,
-        ),
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
             new_callable=AsyncMock,
         ),
     ):
@@ -706,48 +667,13 @@ async def test_the_model_step_requires_an_explicit_choice(hass: HomeAssistant) -
     assert not hass.config_entries.async_entries(DOMAIN)
 
 
-async def test_the_model_step_requires_the_variant(hass: HomeAssistant) -> None:
-    """A form submitted without the sensor type creates no entry."""
-    with (
-        patch(
-            "custom_components.eletechsup.config_flow.async_check_family",
-            new_callable=AsyncMock,
-        ),
-    ):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_FAMILY: PTDNC04, CONF_TYPE: "tcp"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1},
-        )
-        flow_id = result["flow_id"]
-        assert result["type"] is FlowResultType.FORM
-
-        result = await hass.config_entries.flow.async_configure(
-            flow_id, {CONF_MODEL: PTDNC04_MODEL}
-        )
-        assert result["type"] is FlowResultType.FORM
-        flow_id = result["flow_id"]
-
-        with pytest.raises(InvalidData):
-            await hass.config_entries.flow.async_configure(flow_id, {CONF_MODEL: PTDNC04_MODEL})
-
-    assert not hass.config_entries.async_entries(DOMAIN)
-
-
 async def test_pt21a01_asks_which_range_and_model_the_reader_is(hass: HomeAssistant) -> None:
-    """Two boards times two ranges are four profiles, and none asks a variant."""
+    """Two boards times two ranges are four profiles of one family."""
     with (
         patch(
             "custom_components.eletechsup.config_flow.async_check_family",
             new_callable=AsyncMock,
         ),
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
-            new_callable=AsyncMock,
-        ) as read,
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         result = await hass.config_entries.flow.async_configure(
@@ -760,7 +686,6 @@ async def test_pt21a01_asks_which_range_and_model_the_reader_is(hass: HomeAssist
 
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "model_by_marking"
-        assert CONF_VARIANT not in list(result["data_schema"].schema)
         assert [profile.model for profile in profiles_for_family(PT21A01)] == [
             "PT21A01 A",
             "PT21A01 B",
@@ -774,8 +699,6 @@ async def test_pt21a01_asks_which_range_and_model_the_reader_is(hass: HomeAssist
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_MODEL] == "PT22B01 B"
-    assert CONF_VARIANT not in result["data"]
-    read.assert_not_awaited()
 
 
 async def test_pt21a01_unknown_unit_keeps_the_sensors_available(
@@ -951,7 +874,7 @@ async def test_pta9b01_reconfigure_keeps_the_fixed_parity(
 async def test_a_temperature_sensor_reports_the_nominal_range(
     hass: HomeAssistant, pt21a01_unit: MockModbusUnit
 ) -> None:
-    """The variant's documented range becomes an attribute, not a new entity."""
+    """The documented range of the profile becomes an attribute, not a new entity."""
     entry = await _load(hass, _entry(PT21A01, PT21A01_MODEL), pt21a01_unit)
     attributes = hass.states.get(_entity_id(hass, entry, "sensor", "analog_t")).attributes
 
@@ -996,15 +919,100 @@ async def test_a_profile_without_limits_gets_no_range_attributes(
     assert "out_of_range" not in attributes
 
 
-async def test_an_entry_without_a_required_variant_does_not_start(
+async def test_a_reader_refuses_a_relay_write(
+    hass: HomeAssistant, pt21a01_unit: MockModbusUnit
+) -> None:
+    """A family without a digital block has no relay to switch."""
+    entry = await _load(hass, _entry(PT21A01, PT21A01_MODEL), pt21a01_unit)
+
+    with pytest.raises(HomeAssistantError) as error:
+        await entry.runtime_data.async_set_output(0, on=True)
+
+    assert error.value.translation_key == "library_error"
+
+
+async def test_a_reader_without_relation_has_no_mode_entity(
+    hass: HomeAssistant, pt21a01_unit: MockModbusUnit
+) -> None:
+    """A family whose block declares no relation gets no select for it."""
+    entry = await _load(hass, _entry(PT21A01, PT21A01_MODEL), pt21a01_unit)
+
+    assert (
+        er.async_get(hass).async_get_entity_id("select", DOMAIN, f"{entry.entry_id}_relation")
+        is None
+    )
+
+
+async def test_a_reader_without_resolution_has_no_entity(
+    hass: HomeAssistant, pt21a01_unit: MockModbusUnit
+) -> None:
+    """PT21A01 has no resolution register, so there is no select to write it from."""
+    entry = await _load(hass, _entry(PT21A01, PT21A01_MODEL), pt21a01_unit)
+
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "select", DOMAIN, f"{entry.entry_id}_temperature_resolution"
+        )
+        is None
+    )
+
+
+async def test_a_reader_without_a_unit_has_no_entity(
     hass: HomeAssistant, ptdnc04_unit: MockModbusUnit
 ) -> None:
-    """A record from before the choice existed is reported, not guessed."""
-    _UNIT["unit"] = ptdnc04_unit
-    entry = _entry(PTDNC04, PTDNC04_MODEL, choices={})
-    entry.add_to_hass(hass)
+    """PTDNC04 reports no unit register, so there is no select to write it from."""
+    entry = await _load(hass, _entry(PTDNC04, PTDNC04_MODEL), ptdnc04_unit)
 
-    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "select", DOMAIN, f"{entry.entry_id}_temperature_unit"
+        )
+        is None
+    )
+
+
+async def test_a_failed_resolution_write_is_reported(
+    hass: HomeAssistant, ptdnc04_unit: MockModbusUnit
+) -> None:
+    """A resolution the module never acknowledged reads like any other lost link."""
+    entry = await _load(hass, _entry(PTDNC04, PTDNC04_MODEL), ptdnc04_unit)
+    entity_id = _entity_id(hass, entry, "select", "temperature_resolution")
+    ptdnc04_unit.fail_write(RESOLUTION_REGISTER, ModbusTimeoutError())
+
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": entity_id, "option": "0_01"}, blocking=True
+        )
+
+    assert error.value.translation_key == "no_answer"
+
+
+async def test_a_failed_timeout_write_is_reported(
+    hass: HomeAssistant, ptdnc04_unit: MockModbusUnit
+) -> None:
+    """The restart timeout reports a device refusal as a refusal, not as a loss."""
+    entry = await _load(hass, _entry(PTDNC04, PTDNC04_MODEL), ptdnc04_unit)
+    entity_id = _entity_id(hass, entry, "number", "restart_timeout")
+    er.async_get(hass).async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+    ptdnc04_unit.fail_write(TIMEOUT_REGISTER, ModbusExceptionError(3, "illegal data value"))
 
-    assert entry.state is ConfigEntryState.SETUP_ERROR
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id, "value": 30}, blocking=True
+        )
+
+    assert error.value.translation_key == "device_rejected"
+
+
+async def test_the_diagnostics_carry_the_reported_unit(
+    hass: HomeAssistant, pt21a01_unit: MockModbusUnit
+) -> None:
+    """The unit the device reports is part of the settings block, so it is dumped."""
+    pt21a01_unit.holding[TEMPERATURE_UNIT_REGISTER] = 1
+    entry = await _load(hass, _entry(PT21A01, PT21A01_MODEL), pt21a01_unit)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["settings"]["temperature_unit"] == 1

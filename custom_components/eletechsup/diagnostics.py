@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from enum import IntEnum
 from typing import TYPE_CHECKING, Any
 
-from eletechsup_modbus_library import __version__ as library_version
+from eletechsup_modbus_library import Block
+from eletechsup_modbus_library import (
+    __version__ as library_version,
+)
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_DEVICE
 from homeassistant.loader import async_get_integration
@@ -13,6 +17,7 @@ from modbus_connection import ModbusError
 from .const import DOMAIN
 
 if TYPE_CHECKING:
+    from eletechsup_modbus_library import SettingsBlock
     from homeassistant.core import HomeAssistant
 
     from . import EletechsupConfigEntry
@@ -38,6 +43,29 @@ def _without_none(values: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
+def _settings_values(settings: SettingsBlock) -> dict[str, Any]:
+    """Every value the settings block reports, whatever its subclass.
+
+    Diagnostics is the one place that wants the whole block rather than the part a
+    platform happens to use, so the values are read from the class itself: a family
+    that adds a setting appears in the file without a change here. Properties of
+    ``Block`` are skipped — they describe the object, not the device.
+    """
+    classes = []
+    for klass in type(settings).__mro__:
+        if klass is Block:
+            break
+        classes.append(klass)
+    values: dict[str, Any] = {}
+    for klass in reversed(classes):
+        for name, member in vars(klass).items():
+            if not isinstance(member, property) or name.startswith("_"):
+                continue
+            value = getattr(settings, name)
+            values[name] = int(value) if isinstance(value, IntEnum) else value
+    return values
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: EletechsupConfigEntry,
@@ -51,27 +79,13 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
     device = coordinator.device
     integration = await async_get_integration(hass, DOMAIN)
-    snapshot = device.settings_snapshot
-    settings = _without_none(
-        {
-            "product_id": snapshot.product_id,
-            "bus_address": snapshot.address,
-            "baudrate": snapshot.baudrate,
-            "parity": None if snapshot.parity is None else snapshot.parity.name,
-            "auto_report_seconds": snapshot.auto_report_seconds,
-            "auto_report_ai_seconds": snapshot.auto_report_ai_seconds,
-            "auto_report_di_seconds": snapshot.auto_report_di_seconds,
-            "return_time_ms": snapshot.return_time_ms,
-            "relation": None if snapshot.relation is None else snapshot.relation.name,
-            "temperature_unit": getattr(device.settings, "temperature_unit", None),
-            "resolution": getattr(device.settings, "resolution", None),
-            "timeout_seconds": getattr(device.settings, "timeout", None),
-        }
-    )
+    settings = device.settings
+    assert settings is not None  # noqa: S101 - every offered family builds one
+    digital = device.digital
     state = _without_none(
         {
-            "outputs_mask": device.digital_outputs_mask,
-            "inputs_mask": device.digital_inputs_mask,
+            "outputs_mask": None if digital is None else digital.outputs_mask,
+            "inputs_mask": None if digital is None else digital.inputs_mask,
         }
     )
     diagnostics: dict[str, Any] = {
@@ -80,12 +94,11 @@ async def async_get_config_entry_diagnostics(
         "family": device.profile.family.key,
         "model": device.profile.model,
         "profile": device.profile.name,
-        "variant": device.variant,
         "versions": {
             "integration": integration.version,
             "library": library_version,
         },
-        "settings": settings,
+        "settings": _without_none(_settings_values(settings)),
         "state": state,
         "last_error": coordinator.last_error,
     }

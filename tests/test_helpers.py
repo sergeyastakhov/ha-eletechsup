@@ -10,13 +10,16 @@ from unittest.mock import patch
 import pytest
 from eletechsup_modbus_library import (
     FAMILY_10IOAXX,
+    FAMILY_N4AIA,
     FAMILY_R4D7G04,
-    HOLDING_PRODUCT_ID,
+    Blocks,
+    family_for,
 )
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT
 from modbus_connection import ModbusTimeoutError
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup.const import (
     CONF_BAUDRATE,
     CONF_FAMILY,
@@ -31,7 +34,6 @@ from custom_components.eletechsup.helpers import (
     CONNECTIONS_STORE,
     YAML_HUBS_STORE,
     async_check_family,
-    async_read_product_id,
     create_link_label,
     create_modbus_params,
     create_title,
@@ -250,12 +252,12 @@ def test_a_hub_using_a_link_to_the_same_port_is_found(hass: HomeAssistant, tmp_p
     assert yaml_hub_for(hass, serial(str(device))) == "modbus_hub_0"
 
 
-async def test_the_product_id_is_read_from_the_identification_register(
+async def test_the_check_reads_the_settings_window_of_a_family_with_product_id(
     hass: HomeAssistant,
 ) -> None:
-    """The setup check reads that one register on a unit nobody holds yet."""
+    """One settings read proves the link and gives the Product ID it contains."""
     unit = MockModbusConnection().for_unit(3)
-    unit.holding[HOLDING_PRODUCT_ID] = 1008
+    unit.holding.update({0x00F7: 1008, 0x00FD: 3, 0x00FE: 3, 0x00FF: 0})
     seen: dict[str, Any] = {}
 
     @asynccontextmanager
@@ -266,20 +268,21 @@ async def test_the_product_id_is_read_from_the_identification_register(
         yield unit
 
     with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
-        assert (
-            await async_read_product_id(hass, {**network(), CONF_FAMILY: FAMILY_10IOAXX.key})
-            == 1008
+        product_id = await async_check_family(
+            hass, {**network(), CONF_FAMILY: FAMILY_10IOAXX.key}, FAMILY_10IOAXX
         )
 
+    assert product_id == 1008
     assert seen["unit_id"] == 3
+    assert [(event.address, event.count) for event in unit.read_events] == [(0x00F7, 9)]
 
 
-async def test_a_family_without_product_id_is_checked_by_its_analog_block(
+async def test_the_check_reads_two_windows_of_a_split_settings_block(
     hass: HomeAssistant,
 ) -> None:
-    """The analog block proves the module answers where no Product ID register exists."""
+    """A family whose window is split pays two requests and reports its own ID."""
     unit = MockModbusConnection().for_unit(1)
-    unit.holding.update({0x00A0: 1004, 0x00A1: 500, 0x00A2: 1194})
+    unit.holding[0x00F7] = 2508
 
     @asynccontextmanager
     async def temporary_unit(
@@ -288,17 +291,42 @@ async def test_a_family_without_product_id_is_checked_by_its_analog_block(
         yield unit
 
     with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
-        await async_check_family(
+        product_id = await async_check_family(
+            hass, {**network(), CONF_FAMILY: FAMILY_N4AIA.key}, family_for(FAMILY_N4AIA.key)
+        )
+
+    assert product_id == 2508
+    assert [(event.address, event.count) for event in unit.read_events] == [
+        (0x00F6, 2),
+        (0x00FB, 5),
+    ]
+
+
+async def test_a_family_without_product_id_is_checked_by_its_settings_window(
+    hass: HomeAssistant,
+) -> None:
+    """The same window proves the module answers where no Product ID register exists."""
+    unit = MockModbusConnection().for_unit(1)
+
+    @asynccontextmanager
+    async def temporary_unit(
+        hass: HomeAssistant, params: Mapping[str, Any], unit_id: int
+    ) -> AsyncIterator[MockModbusUnit]:
+        yield unit
+
+    with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
+        product_id = await async_check_family(
             hass, {**network(), CONF_FAMILY: FAMILY_R4D7G04.key}, FAMILY_R4D7G04
         )
 
-    assert [(event.address, event.count) for event in unit.read_events] == [(0x00A0, 3)]
+    assert product_id is None
+    assert [(event.address, event.count) for event in unit.read_events] == [(0x00F6, 10)]
 
 
 async def test_the_family_check_reports_a_silent_module(hass: HomeAssistant) -> None:
-    """A module that does not answer the analog read is a link error, not an entry."""
+    """A module that does not answer the settings read is a link error, not an entry."""
     unit = MockModbusConnection().for_unit(1)
-    unit.fail_read(0x00A0, ModbusTimeoutError())
+    unit.fail_read(0x00F6, ModbusTimeoutError())
 
     @asynccontextmanager
     async def temporary_unit(
@@ -313,3 +341,66 @@ async def test_the_family_check_reports_a_silent_module(hass: HomeAssistant) -> 
         await async_check_family(
             hass, {**network(), CONF_FAMILY: FAMILY_R4D7G04.key}, FAMILY_R4D7G04
         )
+
+
+async def test_the_family_check_needs_a_registered_profile(hass: HomeAssistant) -> None:
+    """A family without a profile cannot be read, and the flow says so."""
+    with (
+        patch("custom_components.eletechsup.helpers.profiles_for_family", return_value=()),
+        pytest.raises(ValueError, match="has no profiles"),
+    ):
+        await async_check_family(
+            hass, {**network(), CONF_FAMILY: FAMILY_R4D7G04.key}, FAMILY_R4D7G04
+        )
+
+
+async def test_the_family_check_needs_a_settings_block(hass: HomeAssistant) -> None:
+    """A family that builds no settings window has nothing to read, and says so."""
+    family = make_family(
+        key="empty", name="Empty", has_product_id=False, build=lambda unit, profile: Blocks()
+    )
+    profile = make_profile(
+        family, model="empty", digital_inputs=0, digital_outputs=0, product_ids=()
+    )
+
+    @asynccontextmanager
+    async def temporary_unit(
+        hass: HomeAssistant, params: Mapping[str, Any], unit_id: int
+    ) -> AsyncIterator[MockModbusUnit]:
+        yield MockModbusConnection().for_unit(1)
+
+    with (
+        patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit),
+        patch("custom_components.eletechsup.helpers.profiles_for_family", return_value=(profile,)),
+        pytest.raises(ValueError, match="builds no settings block"),
+    ):
+        await async_check_family(hass, {**network(), CONF_FAMILY: family.key}, family)
+
+
+@pytest.mark.parametrize(
+    ("family_key", "expected"),
+    [
+        pytest.param("pta9b01", [(0x0000, 7)], id="pta9b01-compact-map"),
+        pytest.param("pwm8a04", [(0x00FB, 5)], id="pwm8a04-settings-window"),
+        pytest.param("ryr", [(0x00FB, 5)], id="ryr-settings-window"),
+    ],
+)
+async def test_each_family_is_checked_by_its_own_settings_window(
+    hass: HomeAssistant, family_key: str, expected: list[tuple[int, int]]
+) -> None:
+    """The window is the family's own, so one request fits every family."""
+    unit = MockModbusConnection().for_unit(1)
+
+    @asynccontextmanager
+    async def temporary_unit(
+        hass: HomeAssistant, params: Mapping[str, Any], unit_id: int
+    ) -> AsyncIterator[MockModbusUnit]:
+        yield unit
+
+    with patch("custom_components.eletechsup.helpers.async_get_temporary_unit", temporary_unit):
+        product_id = await async_check_family(
+            hass, {**network(), CONF_FAMILY: family_key}, family_for(family_key)
+        )
+
+    assert product_id is None
+    assert [(event.address, event.count) for event in unit.read_events] == expected

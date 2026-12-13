@@ -27,7 +27,6 @@ from custom_components.eletechsup.const import (
     CONF_PARITY,
     CONF_TYPE,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DOMAIN,
     TYPE_TCP,
 )
@@ -39,7 +38,7 @@ if TYPE_CHECKING:
     from modbus_connection.mock import MockModbusUnit
 
 SETUP_UNIT = "custom_components.eletechsup.async_get_unit"
-READ_PRODUCT_ID = "custom_components.eletechsup.config_flow.async_read_product_id"
+READ_PRODUCT_ID = "custom_components.eletechsup.config_flow.async_check_family"
 MODEL = "N4AIA08"
 
 
@@ -333,7 +332,6 @@ async def test_config_flow_uses_product_id_for_the_model(
         "N4AIB16",
         "N4AIC24",
     ]
-    assert CONF_VARIANT not in list(result["data_schema"].schema)
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_MODEL: MODEL})
     assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY

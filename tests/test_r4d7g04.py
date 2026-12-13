@@ -7,6 +7,12 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from eletechsup_modbus_library import (
+    Blocks,
+    EletechsupDevice,
+    SettingsBlock,
+)
+from eletechsup_modbus_library.families.family_n43vd04 import N43VD04Settings
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE
 from homeassistant.data_entry_flow import FlowResultType
@@ -18,6 +24,7 @@ from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 from modbus_connection.mock import MockModbusConnection
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup import number as number_platform
 from custom_components.eletechsup import select as select_platform
 from custom_components.eletechsup.const import (
@@ -29,6 +36,7 @@ from custom_components.eletechsup.const import (
     DOMAIN,
     ISSUE_AUTO_REPORT_ENABLED,
 )
+from custom_components.eletechsup.diagnostics import async_get_config_entry_diagnostics
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -105,13 +113,16 @@ def _entity_id(hass: HomeAssistant, entry: MockConfigEntry, domain: str, key: st
     return found
 
 
-async def test_a_profile_without_settings_fields_adds_no_entities() -> None:
-    """A field the profile does not declare must not become a dead entity."""
-    profile = SimpleNamespace(
-        family=SimpleNamespace(correction_readback=False),
-        analog_inputs=(),
+async def test_a_bare_settings_block_adds_no_dead_entities() -> None:
+    """A settings block whose type declares no setting must not become an entity."""
+    family = make_family(
+        has_return_time=False,
+        build=lambda unit, profile: Blocks(
+            settings=SettingsBlock(unit, profile, N43VD04Settings(unit))
+        ),
     )
-    device = SimpleNamespace(settings=SimpleNamespace(), profile=profile, corrections=None)
+    profile = make_profile(family)
+    device = EletechsupDevice(MockModbusConnection().for_unit(1), profile)
     entry = SimpleNamespace(runtime_data=SimpleNamespace(device=device))
     added: list[Any] = []
 
@@ -128,10 +139,6 @@ async def test_a_family_without_product_id_skips_the_model_step(hass: HomeAssist
             "custom_components.eletechsup.config_flow.async_check_family",
             new_callable=AsyncMock,
         ) as check,
-        patch(
-            "custom_components.eletechsup.config_flow.async_read_product_id",
-            new_callable=AsyncMock,
-        ) as read,
     ):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         result = await hass.config_entries.flow.async_configure(
@@ -147,7 +154,6 @@ async def test_a_family_without_product_id_skips_the_model_step(hass: HomeAssist
     assert result["data"][CONF_FAMILY] == FAMILY
     assert result["title"] == "R4D7G04 (192.168.1.50:502 #1)"
     check.assert_awaited_once()
-    read.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -477,3 +483,20 @@ async def test_one_active_period_is_enough_and_the_fix_writes_all(
     assert mock_unit.holding[AUTO_REPORT_AI_REGISTER] == 0
     assert mock_unit.holding[AUTO_REPORT_DI_REGISTER] == 0
     assert (DOMAIN, issue_id) not in ir.async_get(hass).issues
+
+
+async def test_the_diagnostics_carry_both_report_periods(
+    hass: HomeAssistant, mock_unit: MockModbusUnit, r4d7g04_entry: MockConfigEntry
+) -> None:
+    """The two periods of the block type appear as two fields of the file."""
+    mock_unit.holding[AUTO_REPORT_AI_REGISTER] = 5
+    r4d7g04_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(r4d7g04_entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, r4d7g04_entry)
+    settings = diagnostics["settings"]
+
+    assert settings["auto_report_ai_seconds"] == 5
+    assert settings["auto_report_di_seconds"] == 0
+    assert "auto_report_seconds" not in settings

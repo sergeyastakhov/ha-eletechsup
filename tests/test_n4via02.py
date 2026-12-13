@@ -265,7 +265,7 @@ async def test_config_flow_offers_the_three_marking_models(hass: HomeAssistant) 
 async def test_family_check_reads_the_analog_block(
     hass: HomeAssistant, n4via02_unit: MockModbusUnit
 ) -> None:
-    """The no-Product-ID check proves the family by reading its two measurement windows."""
+    """The no-Product-ID check proves the family by reading its settings window."""
 
     @asynccontextmanager
     async def temporary_unit(*_args: Any, **_kwargs: Any):
@@ -281,8 +281,7 @@ async def test_family_check_reads_the_analog_block(
         await async_check_family(hass, data, family_for("n4via02"))
 
     assert [(event.address, event.count) for event in n4via02_unit.read_events] == [
-        (0x0000, 2),
-        (0x0020, 2),
+        (0x00FA, 6),
     ]
 
 

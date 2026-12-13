@@ -9,6 +9,12 @@
       "correction": {
         "default": "mdi:tune"
       },
+      "duty": {
+        "default": "mdi:percent"
+      },
+      "frequency": {
+        "default": "mdi:sine-wave"
+      },
       "restart_timeout": {
         "default": "mdi:timer-refresh"
       },

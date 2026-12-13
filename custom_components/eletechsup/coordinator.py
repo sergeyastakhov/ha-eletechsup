@@ -11,7 +11,6 @@ from eletechsup_modbus_library import (
     DOControlCommand,
     EletechsupError,
     Parity,
-    RelationMode,
     UnsupportedOperationError,
     UnsupportedValueError,
     ValueNotStoredError,
@@ -22,6 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from modbus_connection import ModbusError, ModbusExceptionError
 
+from . import auto_report
 from .const import (
     CONF_BAUDRATE,
     CONF_PARITY,
@@ -36,27 +36,16 @@ from .const import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from eletechsup_modbus_library import EletechsupDevice
+    from eletechsup_modbus_library import (
+        AnalogBlock,
+        DigitalBlock,
+        EletechsupDevice,
+        PwmBlock,
+        SettingsBlock,
+    )
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
-
-#: Settings field -> SettingsSnapshot attribute. A family declares the periods it
-#: has; one repair covers all of them, because any unsolicited frame costs a poll.
-_AUTO_REPORT_FIELDS = (
-    ("auto_report", "auto_report_seconds"),
-    ("auto_report_ai", "auto_report_ai_seconds"),
-    ("auto_report_di", "auto_report_di_seconds"),
-)
-
-#: Auto-report field -> the library setter that writes its period.
-_AUTO_REPORT_SETTERS = {
-    "auto_report": "async_set_auto_report",
-    "auto_report_ai": "async_set_auto_report_ai",
-    "auto_report_di": "async_set_auto_report_di",
-}
 
 
 def entry_issue_id(key: str, entry_id: str) -> str:
@@ -64,7 +53,7 @@ def entry_issue_id(key: str, entry_id: str) -> str:
     return f"{key}_{entry_id}"
 
 
-def _write_error(err: Exception) -> HomeAssistantError:
+def write_error(err: Exception) -> HomeAssistantError:
     """Translate a failed write into an error the user can act on.
 
     The library knows why the write failed; the user needs the cause in their own
@@ -120,53 +109,44 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._saw_state = False
         self._polls = 0
         self.analog_ok = True
+        self.pwm_ok = True
         self.last_error: str | None = None
 
     async def _async_update_data(self) -> None:
-        """Read the block that proves the module is alive, then the slow blocks.
+        """Read the blocks the family has; the first of them proves it is alive.
 
-        A measurement-only family has no state block: its analog poll is the
-        proof that the module is alive, so a dead module is not hidden behind an
-        empty successful state read.
+        The order is digital, analog, PWM, so a relay module is proven by its state
+        read, a measurement-only family by its analog read and a PWM-only family by
+        its setpoints. The rest are read afterwards without the liveness count: the
+        module has already answered, so their failure hides only their own entities.
         """
-        if self.device.state is None:
-            if self.device.profile.analog_inputs:
-                if not await self._async_poll_analog_liveness():
-                    return
-            else:
-                self._saw_state = True
-                self.analog_ok = True
-        else:
-            if not await self._async_poll_liveness(self.device.async_update_state):
-                return
-            await self._async_update_analog()
+        blocks = [
+            block
+            for block in (self.device.digital, self.device.analog, self.device.pwm)
+            if block is not None
+        ]
+        if not blocks:
+            return
+        liveness, *rest = blocks
+        if not await self._async_poll_liveness(liveness):
+            return
+        for block in rest:
+            await self._async_read_block(block)
         await self._async_update_corrections()
         await self._async_update_settings()
 
-    async def _async_poll_analog_liveness(self) -> bool:
-        """Poll the analog block as the liveness check and keep ``analog_ok`` in step."""
-        try:
-            alive = await self._async_poll_liveness(self.device.async_update_analog)
-        except UpdateFailed:
-            self.analog_ok = False
-            raise
-        self.analog_ok = alive
-        return alive
-
-    async def _async_poll_liveness(
-        self,
-        read: Callable[[], Awaitable[None]],
-    ) -> bool:
+    async def _async_poll_liveness(self, block: DigitalBlock | AnalogBlock | PwmBlock) -> bool:
         """Poll the block that proves the module is alive, counting failures.
 
-        Returns ``False`` while a failure is still inside the tolerated window;
-        the caller stops the cycle there. Raises ``UpdateFailed`` once the
-        threshold is reached, which marks the entry unavailable.
+        Returns ``False`` while a failure is still inside the tolerated window; the
+        caller stops the cycle there. Raises ``UpdateFailed`` once the threshold is
+        reached, which marks the entry unavailable.
         """
         try:
-            await read()
+            await self.device.async_update(block)
         except ModbusError as err:
             self.last_error = f"{type(err).__name__}: {err}"
+            self._mark_block(block, ok=False)
             self._failures += 1
             if self._failures < MAX_CONSECUTIVE_FAILURES and self._saw_state:
                 _LOGGER.debug("%s: poll %s failed, retrying: %s", self.name, self._failures, err)
@@ -174,6 +154,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             self._log_unavailable()
             message = f"cannot read {self.name}"
             raise UpdateFailed(message) from err
+        self._mark_block(block, ok=True)
         if self._failures:
             self._failures = 0
             if self._unavailable_logged:
@@ -182,30 +163,36 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._saw_state = True
         return True
 
-    async def _async_update_analog(self) -> None:
-        """Read analog channels without turning their failure into an outage.
+    async def _async_read_block(self, block: DigitalBlock | AnalogBlock | PwmBlock) -> None:
+        """Read a block whose failure must not make the entry unavailable.
 
-        The digital state came through, so the module is alive; only the analog
-        entities have to show that their last value is stale.
+        The liveness block has already answered, so only the entities of this
+        subsystem have to show that their last value is stale.
         """
-        if not self.device.profile.analog_inputs:
-            self.analog_ok = True
-            return
         try:
-            await self.device.async_update_analog()
+            await self.device.async_update(block)
         except ModbusError as err:
-            self.analog_ok = False
             self.last_error = f"{type(err).__name__}: {err}"
-            _LOGGER.debug("%s: could not read analog channels: %s", self.name, err)
+            self._mark_block(block, ok=False)
+            _LOGGER.debug("%s: could not read the %s block: %s", self.name, block.name, err)
             return
-        self.analog_ok = True
+        self._mark_block(block, ok=True)
+
+    def _mark_block(self, block: DigitalBlock | AnalogBlock | PwmBlock, *, ok: bool) -> None:
+        """Keep the availability flag of a block whose entities can hide values."""
+        if block is self.device.analog:
+            self.analog_ok = ok
+        elif block is self.device.pwm:
+            self.pwm_ok = ok
 
     async def _async_update_corrections(self) -> None:
         """Read readable corrections so their numbers show the device value."""
-        if not self.device.profile.family.correction_readback or self.device.corrections is None:
+        family = self.device.profile.family
+        analog = self.device.analog
+        if analog is None or family.correction is None or not family.correction_readback:
             return
         try:
-            await self.device.async_update_corrections()
+            await analog.async_update_corrections()
         except ModbusError as err:
             self.last_error = f"{type(err).__name__}: {err}"
             _LOGGER.debug("%s: could not read corrections: %s", self.name, err)
@@ -222,14 +209,17 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._polls += 1
         if self._polls % SETTINGS_EVERY != 1:
             return
+        settings = self.device.settings
+        if settings is None:
+            return
         try:
-            await self.device.async_update_settings()
+            await settings.async_update()
         except ModbusError as err:
             self.last_error = f"{type(err).__name__}: {err}"
             _LOGGER.debug("%s: could not read settings: %s", self.name, err)
             return
-        self._async_check_link_mismatch()
-        self._async_check_auto_report()
+        self._async_check_link_mismatch(settings)
+        self._async_check_auto_report(settings)
 
     def _log_unavailable(self) -> None:
         """Say the module is gone once, not on every failed poll."""
@@ -252,15 +242,15 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         return entry_issue_id(ISSUE_AUTO_REPORT_ENABLED, self.config_entry.entry_id)
 
     @callback
-    def _async_check_link_mismatch(self) -> None:
+    def _async_check_link_mismatch(self, settings: SettingsBlock) -> None:
         """Keep the repair in step with what the device stores, not with the write.
 
         Comparing instead of raising the repair at write time makes it disappear
         by itself when the values are written back before the power cycle, and
         keeps it when the module stops answering after the cycle.
         """
-        baudrate = self.device.baudrate
-        parity = self.device.parity
+        baudrate = settings.baudrate
+        parity = settings.parity
         entry = self.config_entry
         entry_baudrate = entry.data.get(CONF_BAUDRATE)
         entry_parity = PARITY_BY_OPTION.get(str(entry.data.get(CONF_PARITY)))
@@ -293,30 +283,15 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
         ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
 
-    def _auto_report_periods(self) -> list[tuple[str, int]]:
-        """Each non-zero period the profile declares, as its field and seconds."""
-        settings = self.device.settings
-        if settings is None:
-            return []
-        snapshot = self.device.settings_snapshot
-        active: list[tuple[str, int]] = []
-        for field, attribute in _AUTO_REPORT_FIELDS:
-            if not hasattr(settings, field):
-                continue
-            period = getattr(snapshot, attribute)
-            if period:
-                active.append((field, period))
-        return active
-
     @callback
-    def _async_check_auto_report(self) -> None:
+    def _async_check_auto_report(self, settings: SettingsBlock) -> None:
         """Keep one repair in step with every period the profile declares.
 
         The user does not care which stream is on: any unsolicited frame takes the
         bus, so a single repair appears while at least one period is non-zero and
         disappears only when all of them are confirmed zero.
         """
-        if not self._auto_report_periods():
+        if not auto_report.periods(settings):
             ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
             return
         ir.async_create_issue(
@@ -338,23 +313,17 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         write does not stop the others, and the repair stays until the read-back
         shows zeros, so a partial success is visible instead of hidden.
         """
-        settings = self.device.settings
-        fields = (
-            [field for field, _attribute in _AUTO_REPORT_FIELDS if hasattr(settings, field)]
-            if settings is not None
-            else []
-        )
+        settings = self._settings()
         error: Exception | None = None
-        for field in fields:
-            setter = getattr(self.device, _AUTO_REPORT_SETTERS[field])
+        for setter in auto_report.setters(settings):
             try:
                 await setter(0)
             except (ModbusError, EletechsupError) as err:
                 error = err
-        self._async_check_auto_report()
+        self._async_check_auto_report(settings)
         self.async_set_updated_data(None)
         if error is not None:
-            raise _write_error(error) from error
+            raise write_error(error) from error
 
     async def async_set_output(self, channel: int, *, on: bool) -> None:
         """Switch one relay through the library, explaining a failure.
@@ -363,9 +332,9 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         touch another channel, and the bus serialises the frames itself.
         """
         try:
-            await self.device.async_set_digital_output(channel, on=on)
+            await self._digital().write_output(channel, on=on)
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
+            raise write_error(err) from err
 
     async def async_send_digital_output_command(
         self,
@@ -381,7 +350,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         caller chose a family that cannot do this.
         """
         try:
-            await self.device.async_send_digital_output_command(
+            await self._digital().send_command(
                 channel,
                 command,
                 delay_seconds=delay_seconds,
@@ -389,78 +358,30 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         except UnsupportedOperationError:
             raise
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
+            raise write_error(err) from err
 
-    async def async_set_relation(self, mode: RelationMode) -> None:
-        """Write the input-output relation and let the listeners see it.
-
-        The library reads the settings block back after the write, so a module
-        that keeps its previous mode is reported instead of showing a mode that is
-        not there.
-        """
+    async def async_set_pwm_frequency(self, channel: int, hertz: int) -> None:
+        """Write one PWM frequency, which the library confirms by reading back."""
         try:
-            await self.device.async_set_relation(mode)
+            await self._pwm().write_frequency(channel, hertz)
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
+            raise write_error(err) from err
         self.async_set_updated_data(None)
 
-    async def async_set_return_time(self, milliseconds: int) -> None:
-        """Write the answer delay, which the device confirms by a read-back."""
+    async def async_set_pwm_duty(self, channel: int, percent: int) -> None:
+        """Write one PWM duty cycle, which the library confirms by reading back."""
         try:
-            await self.device.async_set_return_time(milliseconds)
-        except ValueError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="invalid_step",
-                translation_placeholders={
-                    "step": str(self.device.profile.family.bus_delay_step_ms),
-                },
-            ) from err
+            await self._pwm().write_duty(channel, percent)
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
+            raise write_error(err) from err
         self.async_set_updated_data(None)
 
     async def async_set_correction(self, channel: int, value: int) -> None:
         """Write one analog correction and show the value the device confirmed."""
         try:
-            await self.device.async_set_correction(channel, value)
+            await self._analog().write_correction(channel, value)
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
-        self.async_set_updated_data(None)
-
-    async def async_set_temperature_unit(self, code: int) -> None:
-        """Write the temperature unit and show the value the device confirmed."""
-        await self._async_write_setting("temperature_unit", code, "temperature unit")
-
-    async def async_set_resolution(self, code: int) -> None:
-        """Write the temperature resolution and confirm it by reading back."""
-        await self._async_write_setting("resolution", code, "resolution")
-
-    async def async_set_restart_timeout(self, seconds: int) -> None:
-        """Write the silent-bus restart timeout and confirm it by reading back."""
-        await self._async_write_setting("timeout", seconds, "restart timeout")
-
-    async def _async_write_setting(self, key: str, value: int, label: str) -> None:
-        """Write one settings field and compare it with the read-back.
-
-        The library has no setter for the temperature settings, so the write
-        goes through the component and the verification is the same one every
-        other settings write does: read the block, compare the stored value.
-        """
-        settings = self.device.settings
-        if settings is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="library_error",
-            )
-        try:
-            await settings.write(key, value)
-            await self.device.async_update_settings()
-        except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
-        stored = getattr(settings, key, None)
-        if stored != value:
-            raise _write_error(ValueNotStoredError(label, value, stored))
+            raise write_error(err) from err
         self.async_set_updated_data(None)
 
     async def async_write_link_settings(
@@ -471,13 +392,44 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         The entry keeps its own values: until the module is power cycled it answers
         on the old ones, and reloading the entry would break a working link.
         ``baudrate`` is ``None`` for a family whose speed is set by switches;
-        ``parity`` is ``None`` for a family that has no parity register.
+        ``parity`` is ``None`` for a family that has no parity register. A form
+        that changed only the address writes no link frame at all.
         """
+        settings = self._settings()
         try:
-            await self.device.async_write_link_settings(baudrate=baudrate, parity=parity)
+            if baudrate is not None or parity is not None:
+                await settings.set_link(baudrate=baudrate, parity=parity)
             if address is not None:
-                await self.device.async_write_bus_address(address)
+                await settings.set_address(address)
         except (ModbusError, EletechsupError) as err:
-            raise _write_error(err) from err
-        self._async_check_link_mismatch()
+            raise write_error(err) from err
+        self._async_check_link_mismatch(settings)
         self.async_set_updated_data(None)
+
+    def _settings(self) -> SettingsBlock:
+        """The settings block of this module, or the refusal of a family without one."""
+        settings = self.device.settings
+        if settings is None:
+            raise UnsupportedOperationError(self.device.profile.model, "settings write")
+        return settings
+
+    def _digital(self) -> DigitalBlock:
+        """The digital block, or the refusal of a family without relays or inputs."""
+        digital = self.device.digital
+        if digital is None:
+            raise UnsupportedOperationError(self.device.profile.model, "digital output")
+        return digital
+
+    def _analog(self) -> AnalogBlock:
+        """The analog block, or the refusal of a family without measured channels."""
+        analog = self.device.analog
+        if analog is None:
+            raise UnsupportedOperationError(self.device.profile.model, "analog channel")
+        return analog
+
+    def _pwm(self) -> PwmBlock:
+        """The PWM block, or the refusal of a family without PWM channels."""
+        pwm = self.device.pwm
+        if pwm is None:
+            raise UnsupportedOperationError(self.device.profile.model, "pwm channel")
+        return pwm

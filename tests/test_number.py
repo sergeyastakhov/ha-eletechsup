@@ -6,16 +6,11 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
-from eletechsup_modbus_library import (
-    FAMILY_10IOAXX,
-    DeviceFamily,
-    DeviceProfile,
-    IOAXXLayout,
-)
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from modbus_connection import ModbusTimeoutError
 
+from conftest import make_family, make_profile
 from custom_components.eletechsup.const import DOMAIN
 
 if TYPE_CHECKING:
@@ -140,21 +135,13 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
     hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
     """A 40 ms step with 25 steps is 0…1000 ms, as the family document says."""
-    coarse = DeviceProfile(
-        family=DeviceFamily(
-            key=FAMILY_10IOAXX.key,
+    coarse = make_profile(
+        make_family(
             name="10IOAXX with a coarse step",
-            layout=IOAXXLayout,
-            min_address=1,
-            max_address=63,
             bus_delay_step_ms=40,
             max_return_time_steps=25,
         ),
-        model="10IOA08",
         name="10IOA08 with a 40 ms step",
-        digital_inputs=8,
-        digital_outputs=8,
-        product_ids=(1008,),
     )
     mock_entry.add_to_hass(hass)
     with patch(
@@ -186,16 +173,18 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
 
 
 async def test_a_value_between_the_family_steps_is_refused(
+    hass: HomeAssistant,
     loaded_entry: MockConfigEntry,
 ) -> None:
-    """A family with a step of 40 ms cannot store 210 ms, and the user is told why."""
+    """A value the register cannot express is reported as a step problem."""
+    entity_id = await _enable(hass, loaded_entry)
     device = loaded_entry.runtime_data.device
 
     with (
-        patch.object(device, "async_set_return_time", side_effect=ValueError("multiple of 40")),
+        patch.object(device.settings, "set_return_time", side_effect=ValueError("multiple of 1")),
         pytest.raises(HomeAssistantError) as error,
     ):
-        await loaded_entry.runtime_data.async_set_return_time(210)
+        await _set(hass, entity_id, 210)
 
     assert error.value.translation_key == "invalid_step"
     assert error.value.translation_placeholders == {"step": "1"}
@@ -205,20 +194,8 @@ async def test_no_delay_without_a_settings_block(
     hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
     """A family without the service block has no delav to write."""
-    without_block = DeviceProfile(
-        family=DeviceFamily(
-            key=FAMILY_10IOAXX.key,
-            name=FAMILY_10IOAXX.name,
-            layout=IOAXXLayout,
-            min_address=1,
-            max_address=63,
-            has_service_block=False,
-        ),
-        model="10IOA08",
-        name="10IOA08 without the settings block",
-        digital_inputs=8,
-        digital_outputs=8,
-        product_ids=(1008,),
+    without_block = make_profile(
+        make_family(with_settings=False), name="10IOA08 without the settings block"
     )
     mock_entry.add_to_hass(hass)
 

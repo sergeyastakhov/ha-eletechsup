@@ -9,6 +9,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
+    from eletechsup_modbus_library import DigitalInput
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -25,10 +26,10 @@ async def async_setup_entry(
 ) -> None:
     """Add one binary sensor per digital input, the same way for every model."""
     coordinator = entry.runtime_data
-    async_add_entities(
-        EletechsupInput(coordinator, channel)
-        for channel in range(coordinator.device.profile.digital_inputs)
-    )
+    digital = coordinator.device.digital
+    if digital is None:
+        return
+    async_add_entities(EletechsupInput(coordinator, channel) for channel in digital.inputs)
 
 
 class EletechsupInput(EletechsupEntity, BinarySensorEntity):
@@ -41,13 +42,14 @@ class EletechsupInput(EletechsupEntity, BinarySensorEntity):
 
     _attr_translation_key = "input"
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: int) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, channel: DigitalInput) -> None:
         """Bind the entity to one input, counted from zero in code and one in names."""
-        super().__init__(coordinator, f"input_{channel + 1}")
-        self.channel = channel
-        self._attr_translation_placeholders = {"channel": str(channel + 1)}
+        super().__init__(coordinator, f"input_{channel.index + 1}")
+        self.channel = channel.index
+        self._input = channel
+        self._attr_translation_placeholders = {"channel": str(channel.index + 1)}
 
     @property
     def is_on(self) -> bool | None:
         """The level reported by the last poll."""
-        return self.coordinator.device.digital_input(self.channel)
+        return self._input.value

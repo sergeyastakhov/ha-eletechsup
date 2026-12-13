@@ -46,6 +46,7 @@ line share a single connection.
 | PTDNC04 A / B | — | — | 4 temperature, 4 resistance | — |
 | PTA9B01 A / B | — | — | 1 temperature, 1 resistance | — |
 | PTA9B01 clone | — | — | 1 temperature, 1 resistance | — |
+| PWM8A04 | — | — | 3 PWM channels (frequency and duty) | — |
 
 R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V.
 RYR is a relay-only family: RYR404A, RYR408B and RYR416C were checked on live modules, while RYR432D is
@@ -74,9 +75,10 @@ PTA9B01 and its unmarked clone are separate families on purpose: the same regist
 the original and "115200 baud" on the clone, and the integration does not guess from stray registers.
 Neither family has a parity register, an input-output relation or an answer-delay field, so those
 entities do not appear. The temperature readers come in documented temperature ranges; each range is a
-separate model (`PT21A01 A`, `PTA9B01 B`), and on PTDNC04 the hardware variant selects the sensor type
-`PT100`/`PT1000`. The wizard asks for the model and, where the profile declares one, the variant
-because the protocol reports neither; read the marking on the board.
+separate model (`PT21A01 A`, `PTA9B01 B`). The wizard asks for the model because the protocol does not
+report it; read the marking on the board. PTDNC04 works with a PT100 and with a PT1000 sensor on the
+same profile: the sensor type changes neither the register map nor the decode, so it is not a choice in
+the wizard.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure; the protocol is the
 same, so the integration works with the base model name. The model is what decides how many entities you
@@ -90,7 +92,7 @@ The IO boards differ in channel count and size only; 12 V and 24 V are supply op
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.8.0`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.15.0`, installed automatically from PyPI.
 
 The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
 PTA9B01 families have no parity register at all, so their link is fixed at 8N1.
@@ -121,13 +123,13 @@ one with its own bus address.
    it, or pick another model of the family when the module reports an unknown product ID — a compatible
    module with a new ID is not a reason to throw the device away. When the family has no Product ID
    register, the wizard confirms the link another way and picks the model by hand if the family offers
-   more than one. The step is skipped when there is nothing to choose: one model and no variant, or one
-   variant, are applied automatically. Only a second range profile or a second variant keeps the step,
-   and then it asks only for what is still open. RYR is the relay-only exception: it offers four models
-   by marking, and the README notes that RYR432D has not been bench-verified. The list shows the
-   documented ranges as separate models (`PT21A01 A`, `PT21A01 B`); a hardware variant (the sensor type
-   on PTDNC04) is asked only when there are several. Neither is reported on the bus, so the wizard never
-   guesses them: read the marking on the board.
+   more than one. The step is skipped when there is nothing to choose: one model is applied
+   automatically, and a family with a single profile creates the entry straight after the link check.
+   Only a family with several models keeps the step, and then it asks for the model to match the marking
+   on the board. RYR is the relay-only exception: it offers four models by marking, and the README notes
+   that RYR432D has not been bench-verified. The list shows the documented ranges as separate models
+   (`PT21A01 A`, `PT21A01 B`). The protocol reports neither the range nor the sensor type, so the wizard
+   never guesses them: read the marking on the board.
 5. **Submit**: the entry is created and the entities appear.
 
 **Reconfigure** changes the link only (port or gateway, address). Use it after the module was moved to
@@ -148,6 +150,7 @@ settings block and asks which of the four relay boards is on the desk.
 
 | Entity | What it is | Notes |
 |---|---|---|
+| **Frequency P1 …**, **Duty cycle P1 …** | `number`, hertz and percent | PWM8A04 only; both are operational controls, so neither carries a category and both are enabled. Zero hertz holds the channel low, which is how a channel is switched off; the limits come from the profile |
 | **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
@@ -174,8 +177,8 @@ back by itself when it answers again.
 Every documented temperature range is its own model: PT21A01/PT22B01 and PTDNC04 have A
 (−40…+220 °C) and B (−40…+500 °C), PTA9B01 has A (−20…+400 °C) and B (−20…+220 °C). The range is part
 of the model name the wizard shows, so the user picks the profile that matches the marking on the
-board. PTDNC04 additionally declares the sensor type as a hardware variant: `PT100` or `PT1000`, also
-read from the marking.
+board. PTDNC04 accepts a PT100 and a PT1000 sensor on the same profile: the sensor type changes
+neither the register map nor the decoding, so it is not part of the model name.
 
 The limits live on the analog channel, so any channel that declares them — temperature, current or
 voltage — carries `nominal_min`, `nominal_max` and `out_of_range` as state attributes. The flag is a
@@ -281,14 +284,20 @@ back before the cycle, or because the entry was reconfigured afterwards.
   its fix writes a zero to every period the module has instead of using them.
 - **Firmware version and serial number.** The family has no registers for them, so the device card shows
   neither.
+- **PWM8A04 setpoints do not survive a power cut.** The module starts generating 1000 Hz and 50 % on
+  every channel, and the integration shows what it reads instead of writing the old values back: set the
+  frequency and the duty again after the power comes back. A channel has no on/off entity either —
+  frequency 0 is the off state.
 
 ## Data updates
 
-`local_polling`, owned by the coordinator: the two state masks every 5 seconds, and on a model that
-declares analogue channels their block on the same poll — that is the whole poll of a PT100 reader,
-which has no digital state; the settings block on the first poll and then every 12th poll (about a
-minute); the readable corrections with every poll, so their numbers show what the device stored rather
-than what was written. A settings write is followed by a read-back, so a module that acknowledges a
+`local_polling`, owned by the coordinator. Each poll reads the block that proves the module is alive —
+the digital state on a relay module, the analogue block on a reader, which is the whole poll of a PT100
+reader — and the analogue block next to it when the family has both. The settings block is read on the
+first poll and then every 12th poll (about a minute); the readable corrections with every poll, so their
+numbers show what the device stored rather than what was written. Blocks the family does not have are
+simply absent: `device.digital`, `device.analog` and `device.pwm` are `None` there, and no entity of
+that subsystem is created. A settings write is followed by a read-back, so a module that acknowledges a
 write but keeps another value is reported instead of pretending success.
 
 Three failed polls in a row make the entities unavailable with one warning in the log; the first
@@ -374,8 +383,9 @@ successful poll brings both back.
 
 Diagnostics: **Download diagnostics** on the device card, or **Settings → Devices & services → Eletechsup
 → ⋮ → Download diagnostics**. The file carries the entry data with the serial port path replaced by
-`**REDACTED**`, the family, model, variant, the settings the module reports, the raw registers and the
-last exchange error; it is produced even when the module is silent.
+`**REDACTED**`, the family, model and profile, the settings the module reports, the state masks, the raw
+registers of every block the family has, and the last exchange error; it is produced even when the
+module is silent.
 
 ## Development
 

@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from eletechsup_modbus_library import FAMILY_10IOAXX
+from eletechsup_modbus_library import (
+    FAMILY_10IOAXX,
+    Blocks,
+    DeviceFamily,
+    DeviceProfile,
+    DigitalBlock,
+)
+from eletechsup_modbus_library.families.family_10ioaxx import IOAXXState
 from homeassistant.const import CONF_HOST, CONF_PORT
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -23,12 +30,50 @@ from custom_components.eletechsup.const import (
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-READ_PRODUCT_ID = "custom_components.eletechsup.config_flow.async_read_product_id"
+CHECK_FAMILY = "custom_components.eletechsup.config_flow.async_check_family"
 SETUP_UNIT = "custom_components.eletechsup.async_get_unit"
 
-#: What a 10IOA08 answers in the identification register.
+#: What a 10IOA08 answers in the settings window, which the setup check reads.
 PRODUCT_ID_10IOA08 = 1008
 MODEL_10IOA08 = "10IOA08"
+
+
+def _digital_only(unit: Any, profile: DeviceProfile) -> Blocks:
+    """Build a family whose only subsystem is the digital state."""
+    return Blocks(digital=DigitalBlock(unit, profile, IOAXXState(unit)))
+
+
+def make_family(*, with_settings: bool = True, **overrides: Any) -> DeviceFamily:
+    """A 10IOAXX-like family, with or without the settings block.
+
+    The block a family builds is what decides its entities, so a test that wants a
+    module without settings narrows the assembly instead of filtering afterwards.
+    """
+    defaults: dict[str, Any] = {
+        "key": FAMILY_10IOAXX.key,
+        "name": FAMILY_10IOAXX.name,
+        "build": FAMILY_10IOAXX.build if with_settings else _digital_only,
+        "min_address": 1,
+        "max_address": 63,
+    }
+    defaults.update(overrides)
+    return DeviceFamily(**defaults)
+
+
+def make_profile(
+    family: DeviceFamily, model: str = MODEL_10IOA08, **overrides: Any
+) -> DeviceProfile:
+    """A profile of one family, as an entry would carry it."""
+    defaults: dict[str, Any] = {
+        "family": family,
+        "model": model,
+        "name": f"{model} test profile",
+        "digital_inputs": 8,
+        "digital_outputs": 8,
+        "product_ids": (PRODUCT_ID_10IOA08,),
+    }
+    defaults.update(overrides)
+    return DeviceProfile(**defaults)
 
 
 @pytest.fixture(autouse=True)
@@ -38,8 +83,8 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 @pytest.fixture(autouse=True)
 def read_product_id() -> Generator[AsyncMock]:
-    """Answer the identification read as a 10IOA08 would, without touching a bus."""
-    with patch(READ_PRODUCT_ID, new_callable=AsyncMock, return_value=PRODUCT_ID_10IOA08) as read:
+    """Answer the setup check as a 10IOA08 would, without touching a bus."""
+    with patch(CHECK_FAMILY, new_callable=AsyncMock, return_value=PRODUCT_ID_10IOA08) as read:
         yield read
 
 

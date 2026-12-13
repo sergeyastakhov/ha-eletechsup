@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library import RelationMode
+from eletechsup_modbus_library import (
+    EletechsupError,
+    RelationMode,
+    RelationSettingsBlock,
+    TemperatureResolution,
+    TemperatureUnit,
+)
+from eletechsup_modbus_library.families.family_pt21a01 import PT21A01SettingsBlock
+from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
+from modbus_connection import ModbusError
 
+from .coordinator import write_error
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
@@ -19,15 +29,29 @@ if TYPE_CHECKING:
 
 PARALLEL_UPDATES = 0
 
-#: Option key -> register value. The labels live in ``strings.json`` under
+#: Option key -> relation mode. The labels live in ``strings.json`` under
 #: ``entity.select.relation.state``, so the names are translated, not embedded here.
 OPTIONS: dict[str, RelationMode] = {mode.name.lower(): mode for mode in RelationMode}
 
-#: Option key -> ``temperature_unit`` register value.
-TEMPERATURE_UNITS: dict[str, int] = {"celsius": 0, "fahrenheit": 1}
+#: Option key -> temperature unit the device reports in.
+TEMPERATURE_UNITS: dict[str, TemperatureUnit] = {
+    "celsius": TemperatureUnit.CELSIUS,
+    "fahrenheit": TemperatureUnit.FAHRENHEIT,
+}
 
-#: Option key -> ``resolution`` register value of PTDNC04.
-RESOLUTIONS: dict[str, int] = {"0_1": 0, "0_01": 1}
+#: Option key -> ``resolution`` register value of PTDNC04, and the reverse lookup.
+RESOLUTIONS: dict[str, TemperatureResolution] = {
+    "0_1": TemperatureResolution.TENTH,
+    "0_01": TemperatureResolution.HUNDREDTH,
+}
+OPTION_BY_RESOLUTION: dict[TemperatureResolution, str] = {
+    resolution: option for option, resolution in RESOLUTIONS.items()
+}
+
+#: Option key -> the unit it names, and the reverse lookup for the state.
+UNIT_OPTION_BY_VALUE: dict[TemperatureUnit, str] = {
+    unit: option for option, unit in TEMPERATURE_UNITS.items()
+}
 
 
 async def async_setup_entry(
@@ -35,18 +59,18 @@ async def async_setup_entry(
     entry: EletechsupConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add a select for each setting the profile declares."""
+    """Add a select for each setting the block type declares."""
     coordinator = entry.runtime_data
     settings = coordinator.device.settings
     if settings is None:
         return
     entities: list[SelectEntity] = []
-    if hasattr(settings, "relation"):
-        entities.append(EletechsupRelation(coordinator))
-    if hasattr(settings, "temperature_unit"):
-        entities.append(EletechsupTemperatureUnit(coordinator))
-    if hasattr(settings, "resolution"):
-        entities.append(EletechsupResolution(coordinator))
+    if isinstance(settings, RelationSettingsBlock):
+        entities.append(EletechsupRelation(coordinator, settings))
+    if isinstance(settings, PT21A01SettingsBlock):
+        entities.append(EletechsupTemperatureUnit(coordinator, settings))
+    if isinstance(settings, PTDNC04SettingsBlock):
+        entities.append(EletechsupResolution(coordinator, settings))
     async_add_entities(entities)
 
 
@@ -62,20 +86,25 @@ class EletechsupRelation(EletechsupEntity, SelectEntity):
     _attr_translation_key = "relation"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: RelationSettingsBlock) -> None:
         """Bind the entity to the settings block of the module."""
         super().__init__(coordinator, "relation")
+        self._settings = settings
         self._attr_options = list(OPTIONS)
 
     @property
     def current_option(self) -> str | None:
         """The mode the device reported, or nothing for an unknown code."""
-        mode = self.coordinator.device.relation
+        mode = self._settings.relation
         return None if mode is None else mode.name.lower()
 
     async def async_select_option(self, option: str) -> None:
         """Write the mode and show the value the device confirmed."""
-        await self.coordinator.async_set_relation(OPTIONS[option])
+        try:
+            await self._settings.set_relation(OPTIONS[option])
+        except (ModbusError, EletechsupError) as err:
+            raise write_error(err) from err
+        self.coordinator.async_set_updated_data(None)
 
 
 class EletechsupTemperatureUnit(EletechsupEntity, SelectEntity):
@@ -89,23 +118,25 @@ class EletechsupTemperatureUnit(EletechsupEntity, SelectEntity):
     _attr_translation_key = "temperature_unit"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: PT21A01SettingsBlock) -> None:
         """Bind the entity to the settings block of the module."""
         super().__init__(coordinator, "temperature_unit")
+        self._settings = settings
         self._attr_options = list(TEMPERATURE_UNITS)
 
     @property
     def current_option(self) -> str | None:
         """The unit the device reported, or nothing for an unknown code."""
-        code = getattr(self.coordinator.device.settings, "temperature_unit", None)
-        for option, value in TEMPERATURE_UNITS.items():
-            if value == code:
-                return option
-        return None
+        unit = self._settings.temperature_unit
+        return None if unit is None else UNIT_OPTION_BY_VALUE[unit]
 
     async def async_select_option(self, option: str) -> None:
         """Write the unit and show the value the device confirmed."""
-        await self.coordinator.async_set_temperature_unit(TEMPERATURE_UNITS[option])
+        try:
+            await self._settings.set_temperature_unit(TEMPERATURE_UNITS[option])
+        except (ModbusError, EletechsupError) as err:
+            raise write_error(err) from err
+        self.coordinator.async_set_updated_data(None)
 
 
 class EletechsupResolution(EletechsupEntity, SelectEntity):
@@ -114,20 +145,22 @@ class EletechsupResolution(EletechsupEntity, SelectEntity):
     _attr_translation_key = "temperature_resolution"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: EletechsupCoordinator) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: PTDNC04SettingsBlock) -> None:
         """Bind the entity to the settings block of the module."""
         super().__init__(coordinator, "temperature_resolution")
+        self._settings = settings
         self._attr_options = list(RESOLUTIONS)
 
     @property
     def current_option(self) -> str | None:
         """The resolution the device reported, or nothing for an unknown code."""
-        code = getattr(self.coordinator.device.settings, "resolution", None)
-        for option, value in RESOLUTIONS.items():
-            if value == code:
-                return option
-        return None
+        resolution = self._settings.resolution
+        return None if resolution is None else OPTION_BY_RESOLUTION[resolution]
 
     async def async_select_option(self, option: str) -> None:
         """Write the resolution and show the value the device confirmed."""
-        await self.coordinator.async_set_resolution(RESOLUTIONS[option])
+        try:
+            await self._settings.set_resolution(RESOLUTIONS[option])
+        except (ModbusError, EletechsupError) as err:
+            raise write_error(err) from err
+        self.coordinator.async_set_updated_data(None)

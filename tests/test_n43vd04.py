@@ -24,7 +24,6 @@ from custom_components.eletechsup.const import (
     CONF_MODEL,
     CONF_TYPE,
     CONF_UNIT_ID,
-    CONF_VARIANT,
     DOMAIN,
     TYPE_TCP,
 )
@@ -217,7 +216,7 @@ async def test_diagnostics_are_minimal(
 
     assert diagnostics["family"] == "n43vd04"
     assert diagnostics["model"] == MODEL
-    assert set(diagnostics["settings"]) == {"bus_address", "baudrate", "return_time_ms"}
+    assert set(diagnostics["settings"]) == {"address", "baudrate", "return_time_ms"}
     assert "state" not in diagnostics
     assert diagnostics["raw"]["holding"][0x0000] == 498
 
@@ -341,7 +340,6 @@ async def test_config_flow_offers_three_marking_models(hass: HomeAssistant) -> N
             "N43VD04 10 V",
             "N43VD04 20 V",
         ]
-        assert CONF_VARIANT not in list(result["data_schema"].schema)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_MODEL: MODEL}
         )
@@ -354,7 +352,7 @@ async def test_config_flow_offers_three_marking_models(hass: HomeAssistant) -> N
 async def test_family_check_reads_the_voltage_window(
     hass: HomeAssistant, n43_unit: MockModbusUnit
 ) -> None:
-    """The no-Product-ID check reads the four voltage words."""
+    """The no-Product-ID check reads the settings window, which every family has."""
 
     @asynccontextmanager
     async def temporary_unit(*_args: Any, **_kwargs: Any):
@@ -369,4 +367,4 @@ async def test_family_check_reads_the_voltage_window(
     with patch(TEMPORARY_UNIT, side_effect=temporary_unit):
         await async_check_family(hass, data, family_for("n43vd04"))
 
-    assert [(event.address, event.count) for event in n43_unit.read_events] == [(0x0000, 4)]
+    assert [(event.address, event.count) for event in n43_unit.read_events] == [(0x00FB, 4)]
