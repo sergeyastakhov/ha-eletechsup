@@ -274,6 +274,12 @@ A repair named *stores different bus settings* appears when the module's stored 
 entry's link, and disappears by itself when they match again — either because the values were written
 back before the cycle, or because the entry was reconfigured afterwards.
 
+The address is the exception to the power cycle: it applies at once, so after writing it the module
+answers on the new address only. The entry remembers the move, raises *was moved to another address*
+with both addresses, and refuses to open the bus settings until **Reconfigure** stores the new address;
+the repair clears itself after the first successful poll. A dialog that keeps the address unchanged
+sends no address frame at all.
+
 ## What Home Assistant does not see
 
 - **Short pulses.** Inputs are read once per poll, so a pulse shorter than the poll interval is missed;

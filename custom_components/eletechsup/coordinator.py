@@ -23,9 +23,12 @@ from modbus_connection import ModbusError, ModbusExceptionError
 
 from . import auto_report
 from .const import (
+    CONF_ADDRESS_MOVED,
     CONF_BAUDRATE,
     CONF_PARITY,
+    CONF_UNIT_ID,
     DOMAIN,
+    ISSUE_ADDRESS_MOVED,
     ISSUE_AUTO_REPORT_ENABLED,
     ISSUE_LINK_SETTINGS_MISMATCH,
     MAX_CONSECUTIVE_FAILURES,
@@ -161,6 +164,8 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
                 _LOGGER.info("%s: module is answering again", self.name)
                 self._unavailable_logged = False
         self._saw_state = True
+        if self._address_moved() is not None:
+            self._async_clear_address_moved()
         return True
 
     async def _async_read_block(self, block: DigitalBlock | AnalogBlock | PwmBlock) -> None:
@@ -241,6 +246,60 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         """One repair per entry: any unsolicited stream costs the same polls."""
         return entry_issue_id(ISSUE_AUTO_REPORT_ENABLED, self.config_entry.entry_id)
 
+    @property
+    def _address_moved_issue_id(self) -> str:
+        """One repair per entry: a moved module belongs to one entry only."""
+        return entry_issue_id(ISSUE_ADDRESS_MOVED, self.config_entry.entry_id)
+
+    def _address_moved(self) -> int | None:
+        """The address a write moved the module to, until the link comes back."""
+        moved = self.config_entry.data.get(CONF_ADDRESS_MOVED)
+        return moved if isinstance(moved, int) else None
+
+    @callback
+    def _async_create_address_moved_issue(self, address: int) -> None:
+        """Name the move in the repairs list, with both addresses."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._address_moved_issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_ADDRESS_MOVED,
+            translation_placeholders={
+                "name": self.config_entry.title,
+                "moved_address": str(address),
+                "entry_address": str(self.config_entry.data.get(CONF_UNIT_ID)),
+            },
+        )
+
+    @callback
+    def _async_mark_address_moved(self, address: int) -> None:
+        """Remember the move and show it, before the next poll fails."""
+        data = {**self.config_entry.data, CONF_ADDRESS_MOVED: address}
+        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+        self._async_create_address_moved_issue(address)
+
+    @callback
+    def _async_clear_address_moved(self) -> None:
+        """Forget the move: the entry reaches the module again."""
+        moved = self._address_moved()
+        if moved is not None:
+            data = {
+                key: value
+                for key, value in self.config_entry.data.items()
+                if key != CONF_ADDRESS_MOVED
+            }
+            self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+        ir.async_delete_issue(self.hass, DOMAIN, self._address_moved_issue_id)
+
+    @callback
+    def async_restore_repairs(self) -> None:
+        """Recreate the move repair after a restart, from the entry data."""
+        moved = self._address_moved()
+        if moved is not None:
+            self._async_create_address_moved_issue(moved)
+
     @callback
     def _async_check_link_mismatch(self, settings: SettingsBlock) -> None:
         """Keep the repair in step with what the device stores, not with the write.
@@ -282,6 +341,7 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         """Drop the repair issues this entry raised, on unload."""
         ir.async_delete_issue(self.hass, DOMAIN, self._auto_report_issue_id)
         ir.async_delete_issue(self.hass, DOMAIN, self._mismatch_issue_id)
+        ir.async_delete_issue(self.hass, DOMAIN, self._address_moved_issue_id)
 
     @callback
     def _async_check_auto_report(self, settings: SettingsBlock) -> None:
@@ -396,13 +456,19 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         that changed only the address writes no link frame at all.
         """
         settings = self._settings()
+        entry = self.config_entry
+        moved_to = (
+            address if address is not None and address != entry.data.get(CONF_UNIT_ID) else None
+        )
         try:
             if baudrate is not None or parity is not None:
                 await settings.set_link(baudrate=baudrate, parity=parity)
-            if address is not None:
-                await settings.set_address(address)
+            if moved_to is not None:
+                await settings.set_address(moved_to)
         except (ModbusError, EletechsupError) as err:
             raise write_error(err) from err
+        if moved_to is not None:
+            self._async_mark_address_moved(moved_to)
         self._async_check_link_mismatch(settings)
         self.async_set_updated_data(None)
 

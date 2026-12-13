@@ -72,8 +72,17 @@ ISSUE_LINK_SETTINGS_MISMATCH: Final = "link_settings_mismatch"
 #: Repair raised when the entry names a model its family registry does not know.
 ISSUE_UNKNOWN_MODEL: Final = "unknown_model"
 
+#: Repair raised when a write moved the module to another address and the entry
+#: still connects to the old one, so nothing can reach it until a reconfigure.
+ISSUE_ADDRESS_MOVED: Final = "address_moved"
+
 #: The checkbox that turns the bus settings confirmation into a write.
 CONF_CONFIRM: Final = "confirm"
+
+#: Entry data key with the address a write moved the module to, kept until the
+#: link comes back. It is not a link setting: the entry keeps connecting to its
+#: own address until the user reconfigures it.
+CONF_ADDRESS_MOVED: Final = "moved_address"
 
 #: Platforms the integration sets up. Filled in as each platform lands.
 PLATFORMS: Final[list[Platform]] = [

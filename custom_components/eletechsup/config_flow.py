@@ -23,6 +23,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_PORT
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -38,6 +39,7 @@ from modbus_connection import ModbusConnectionError, ModbusError, ModbusExceptio
 from probatio import Schema
 
 from .const import (
+    CONF_ADDRESS_MOVED,
     CONF_BAUDRATE,
     CONF_CONFIRM,
     CONF_FAMILY,
@@ -50,6 +52,7 @@ from .const import (
     DEFAULT_PARITY,
     DEFAULT_UNIT_ID,
     DOMAIN,
+    ISSUE_ADDRESS_MOVED,
     OPTION_BY_PARITY,
     PARITY_BY_OPTION,
     STOPBIT_OPTIONS,
@@ -57,6 +60,7 @@ from .const import (
     TYPE_SERIAL,
     TYPE_TCP,
 )
+from .coordinator import entry_issue_id
 from .helpers import (
     async_check_family,
     create_link_label,
@@ -348,10 +352,17 @@ class EletechsupConfigFlow(ConfigFlow, domain=DOMAIN):
             errors, placeholders = await self._async_check(data)
             if not errors:
                 await self.async_set_unique_id(unique_id)
+                moved = {**entry.data, **data}
+                moved.pop(CONF_ADDRESS_MOVED, None)
+                ir.async_delete_issue(
+                    self.hass,
+                    DOMAIN,
+                    entry_issue_id(ISSUE_ADDRESS_MOVED, entry.entry_id),
+                )
                 return self.async_update_reload_and_abort(
                     entry,
                     unique_id=unique_id,
-                    data={**entry.data, **data},
+                    data=moved,
                     title=create_title(str(entry.data[CONF_MODEL]), data),
                 )
         schema = _reconfigure_schema(transport, str(entry.data[CONF_FAMILY]))
@@ -492,6 +503,8 @@ class EletechsupOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the bus values the profile allows to write."""
+        if self.config_entry.data.get(CONF_ADDRESS_MOVED) is not None:
+            return self.async_abort(reason="address_moved")
         device = self._device
         family = device.profile.family
         if user_input is not None:

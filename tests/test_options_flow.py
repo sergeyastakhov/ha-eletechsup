@@ -16,6 +16,7 @@ from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 
 from conftest import make_family, make_profile
 from custom_components.eletechsup.const import (
+    CONF_ADDRESS_MOVED,
     CONF_BAUDRATE,
     CONF_CONFIRM,
     CONF_PARITY,
@@ -322,7 +323,7 @@ async def test_a_written_address_reaches_the_device(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert mock_unit.holding[ADDRESS_REGISTER] == 5
-    assert mock_entry.data == before
+    assert mock_entry.data == {**before, CONF_ADDRESS_MOVED: 5}
 
 
 async def test_address_and_link_changes_use_the_mixed_warning(

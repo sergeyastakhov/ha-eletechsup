@@ -315,6 +315,10 @@
     "unknown_model": {
       "title": "Model {model} is not in family {family}",
       "description": "This version of the integration cannot read a model with that name, so the entry does not start. Update the integration; if the model stays unknown, delete the entry and add the module again."
+    },
+    "address_moved": {
+      "title": "{name} was moved to another address",
+      "description": "The module was written to address {moved_address}, while this entry connects to {entry_address}. The module answers only on the new address, so this entry cannot reach it. Open the entry and run **Reconfigure** with the new address; this issue clears itself after the first successful poll."
     }
   },
   "options": {
@@ -364,6 +368,9 @@
       "unsupported_value": "The module does not support this value.",
       "invalid_channel": "The channel is outside this model.",
       "library_error": "The device library failed while talking to the module."
+    },
+    "abort": {
+      "address_moved": "The address of this module was changed earlier, and the entry still connects to the old one. Open the entry and run **Reconfigure** first."
     }
   },
   "services": {

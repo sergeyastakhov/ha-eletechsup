@@ -17,6 +17,7 @@ from .const import (
     CONF_MODEL,
     CONF_UNIT_ID,
     DOMAIN,
+    ISSUE_ADDRESS_MOVED,
     ISSUE_AUTO_REPORT_ENABLED,
     ISSUE_LINK_SETTINGS_MISMATCH,
     ISSUE_UNKNOWN_MODEL,
@@ -90,6 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
         ) from err
     device = _create_device(unit, profile)
     coordinator = EletechsupCoordinator(hass, entry, device)
+    coordinator.async_restore_repairs()
 
     await coordinator.async_config_entry_first_refresh()
 
@@ -122,6 +124,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) 
         ISSUE_UNKNOWN_MODEL,
         ISSUE_LINK_SETTINGS_MISMATCH,
         ISSUE_AUTO_REPORT_ENABLED,
+        ISSUE_ADDRESS_MOVED,
     ):
         ir.async_delete_issue(hass, DOMAIN, entry_issue_id(key, entry.entry_id))
 
