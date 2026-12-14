@@ -483,6 +483,22 @@ async def test_adding_the_same_module_twice_aborts(
     read_product_id.assert_not_awaited()
 
 
+async def test_a_reloaded_page_does_not_block_a_new_attempt(hass: HomeAssistant) -> None:
+    """A form abandoned by a page reload leaves nothing that refuses the next one."""
+    abandoned = await _open_link(hass, "tcp")
+    assert abandoned["type"] is FlowResultType.FORM
+
+    retry = await _open_link(hass, "tcp")
+    retry = await hass.config_entries.flow.async_configure(
+        retry["flow_id"], {CONF_HOST: "192.168.1.50", CONF_PORT: 502, CONF_UNIT_ID: 1}
+    )
+    retry = await hass.config_entries.flow.async_configure(
+        retry["flow_id"], {CONF_MODEL: MODEL_10IOA08}
+    )
+
+    assert retry["type"] is FlowResultType.CREATE_ENTRY
+
+
 async def test_reconfigure_changes_the_address_and_keeps_the_rest(
     hass: HomeAssistant, mock_entry: MockConfigEntry
 ) -> None:
