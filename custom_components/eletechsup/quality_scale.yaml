@@ -22,7 +22,7 @@ rules:
     comment: The protocol lives in eletechsup-modbus-library on PyPI, pinned exactly in the manifest.
   docs-actions:
     status: done
-    comment: The README documents send_digital_output_command, its fields and examples.
+    comment: The user guide in docs/guide.md documents send_digital_output_command, its fields and examples; README links to it.
   docs-conditions:
     status: exempt
     comment: The integration provides no conditions.
@@ -63,10 +63,10 @@ rules:
     comment: Platforms and repairs are released on unload; the shared connection stays with modbus.
   docs-configuration-parameters:
     status: done
-    comment: The README documents the bus settings dialog, the relation select, the answer delay, the temperature unit, the resolution and the restart timeout.
+    comment: The user guide in docs/guide.md documents the bus settings dialog, the relation select, the answer delay, the temperature unit, the resolution, the restart timeout and the pause between frames.
   docs-installation-parameters:
     status: done
-    comment: The README lists every setup field of both transports and the model step.
+    comment: The user guide in docs/guide.md lists every setup field of both transports, including the pause between frames, and the model step.
   entity-unavailable:
     status: done
     comment: Entities go unavailable after three failed polls instead of showing stale data.
@@ -90,7 +90,7 @@ rules:
     comment: Every entry creates one device with identifiers, manufacturer and the model from the profile.
   diagnostics:
     status: done
-    comment: Downloadable per entry, with the serial port path redacted and a raw register dump.
+    comment: Downloadable per entry, with the serial port path redacted, a raw register dump, the detected firmware variant and command set, and the configured pause.
   discovery:
     status: exempt
     comment: RS485 modules have no network representation, and a serial port does not say what is behind it.
@@ -99,22 +99,22 @@ rules:
     comment: Nothing is discovered, so there is no discovery info to update.
   docs-data-update:
     status: done
-    comment: The README documents the poll cadence, the analog block, the failed-poll threshold, the settings cadence and the analog-only liveness rule.
+    comment: The user guide in docs/guide.md documents the poll cadence, the analog block, the failed-poll threshold, the settings cadence and the analog-only liveness rule.
   docs-examples:
     status: todo
-    comment: The README has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
+    comment: The user guide has no automation examples yet; the first ones will show a relay on a schedule and an input-driven action.
   docs-known-limitations:
     status: done
-    comment: The README lists the slow firmware, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed, the documented-only N4AIB16/N4AIC24 and N43VD04 5/20 V, the N43VD04 reverse-polarity and supply limits, and the absent calibration.
+    comment: The user guide in docs/guide.md lists the slow firmware and the pause, pulse visibility, the read-only delay register, the missing Product ID, the DIP-only RYR speed, the documented-only 25IOB16/25IOC32, N4AIB16/N4AIC24 and N43VD04 5/20 V, the N43VD04 reverse-polarity and supply limits, and the absent calibration.
   docs-supported-devices:
     status: done
-    comment: The README has the model table with Product IDs, analog channels, the RYR marking rule and 432D caveat, the N4AIA Product IDs, the N43VD04 5/10/20 V profiles and the PWM8A04 channels; it says which model each documented range is and that the wizard asks for the model only when a family has several.
+    comment: The user guide in docs/guide.md has the model table with Product IDs, outputs and analog channels, the 25IO models, the RYR marking rule and 432D caveat, the N4AIA Product IDs, the N43VD04 5/10/20 V profiles and the PWM8A04 channels; README lists the families with illustrations and marks documented-only models.
   docs-supported-functions:
     status: done
-    comment: The README describes the entities, the action, the relation modes, the N4AIA analog sensors and corrections, the N43VD04 voltage sensors and corrections, the N4VIA02 channels, the RYR relays and DIP settings, the PWM8A04 frequency and duty numbers, the bus settings and the nominal range attributes.
+    comment: The user guide in docs/guide.md describes the entities, the action, the relation modes, the 25IO field outputs and command sets, the answer delay by firmware, the pause between frames, the N4AIA analog sensors and corrections, the N43VD04 voltage sensors and corrections, the N4VIA02 channels, the RYR relays and DIP settings, the PWM8A04 frequency and duty numbers, the bus settings and the nominal range attributes.
   docs-troubleshooting:
     status: done
-    comment: The README has a symptom table, from a busy port to the stale translation cache.
+    comment: The user guide in docs/guide.md has a symptom table, from a busy port to the stale translation cache.
   docs-use-cases:
     status: todo
     comment: No dedicated use-case section yet; the examples section will carry it.

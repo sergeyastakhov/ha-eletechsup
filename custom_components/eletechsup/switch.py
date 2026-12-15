@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from eletechsup_modbus_library.families.family_25io import FAMILY_25IO
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.switch.const import SwitchDeviceClass
 
@@ -47,6 +48,8 @@ class EletechsupRelay(EletechsupEntity, SwitchEntity):
     def __init__(self, coordinator: EletechsupCoordinator, output: DigitalOutput) -> None:
         """Bind the entity to one output, counted from zero in code and one in names."""
         super().__init__(coordinator, f"relay_{output.index + 1}")
+        if coordinator.device.profile.family.key == FAMILY_25IO.key:
+            self._attr_translation_key = "output"
         self.channel = output.index
         self._output = output
         self._attr_translation_placeholders = {"channel": str(output.index + 1)}

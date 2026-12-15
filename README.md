@@ -1,421 +1,88 @@
 # Eletechsup RS485 Modules
 
-Home Assistant integration for Eletechsup RS485 modules: relays, dry-contact inputs and PT100 readers on
-one RS485 line, reached over Modbus RTU directly or through a Modbus TCP gateway. The R4D7G04 model
-adds three analog channels alongside its four relays and two inputs; the RYR family offers 4, 8, 16 or
-32 relays without inputs; the N4VIA02 measures voltage and current on two channels; the N4AIA measures
-8, 16 or 24 analog inputs; the N43VD04 measures four voltages in 5/10/20 V versions;
-PT21A01/PT22B01, PTDNC04 and PTA9B01 measure temperature and resistance instead.
+Home Assistant integration for Eletechsup modules on one RS485 line, reached over Modbus RTU directly
+or through a Modbus TCP gateway. It turns modules into switches, binary sensors, temperature and analog
+sensors, exposes the settings that change what a module does, sends output commands through an action,
+downloads diagnostics and raises repairs. It never opens the port itself: the connection belongs to
+Home Assistant's own [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so
+several modules on one line share a single connection.
 
-The integration turns the module into switches, binary sensors, temperature sensors and analog
-sensors, exposes the settings that change what the module does (the input-output relation, the answer
-delay, the temperature unit and the analog corrections), sends relay commands through an action, and
-downloads a diagnostics file when something goes wrong. It never opens the port itself: the connection
-belongs to Home Assistant's own
-[Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so several modules on one
-line share a single connection.
+## What it gives you
 
-**Status: 0.7.2.** The release covers **10IOAXX**, **RYR**, **R4D7G04**, **N4VIA02**, **N4AIA**,
-**N43VD04**, **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** with its unmarked clone, and **PWM8A04**.
+- **Twelve device families** behind one config flow: discrete inputs and relays, field outputs,
+  analog and voltage measurements, PT100 temperature readers and a PWM generator.
+- **Entities from the profile.** A model creates exactly the switches, binary sensors, analog and
+  temperature sensors, numbers and selects its profile declares; a subsystem the family does not have
+  creates no entities.
+- **Settings without a laptop.** The input-output relation, answer delay, auto-report periods,
+  temperature unit, temperature resolution, restart timeout and PWM setpoints are reachable from the
+  device card where the family supports them.
+- **Actions for output commands.** `eletechsup.send_digital_output_command` sends on, off, toggle,
+  interlock, momentary, delayed and all-on/all-off commands where the family has command registers.
+- **Diagnostics and repairs.** The diagnostics file redacts the serial port and carries the detected
+  firmware variant or command set; repairs cover enabled auto-report, a link mismatch, an unknown model
+  and a moved bus address.
+- **Local polling through `modbus`.** One connection is shared by all modules on the line, so an entry
+  does not own a port or a socket.
 
-## Supported devices
+## Supported families
 
-| Model | Inputs | Relays | Analog channels | Product ID |
-|---|---|---|---|---|
-| 10IOA01 | 1 | 1 | — | 1001 |
-| 10IOA02 | 2 | 2 | — | 1002 |
-| 10IOA04 | 4 | 4 | — | 1004 |
-| 10IOA08 | 8 | 8 | — | 1008 |
-| 10IOA12 | 12 | 12 | — | 1012 |
-| RYR404A | — | 4 | — | — |
-| RYR408B | — | 8 | — | — |
-| RYR416C | — | 16 | — | — |
-| RYR432D (documented, not bench-verified) | — | 32 | — | — |
-| R4D7G04 | 2 | 4 | 1 current, 2 voltage | — |
-| N4VIA02 1 A | — | — | 2 current (0–1 A), 2 voltage (0–30 V) | — |
-| N4VIA02 2 A | — | — | 2 current (0–2 A), 2 voltage (0–30 V) | — |
-| N4VIA02 5 A | — | — | 2 current (0–5 A), 2 voltage (0–30 V) | — |
-| N4AIA08 (live) | — | — | 8 current (0–20 mA) | 2508 |
-| N4AIB16 (documented) | — | — | 15 current (0–20 mA), 1 voltage (0–30 V) | 2516 |
-| N4AIC24 (documented) | — | — | 22 current (0–20 mA), 2 voltage (0–30 V) | 2524 |
-| N43VD04 5 V (documented) | — | — | 4 voltage (0–5 V) | — |
-| N43VD04 10 V (live) | — | — | 4 voltage (0–10 V) | — |
-| N43VD04 20 V (documented) | — | — | 4 voltage (0–20 V) | — |
-| PT21A01 A / B | — | — | 1 temperature, 1 resistance | — |
-| PT22B01 A / B | — | — | 1 temperature, 1 resistance | — |
-| PTDNC04 A / B | — | — | 4 temperature, 4 resistance | — |
-| PTA9B01 A / B | — | — | 1 temperature, 1 resistance | — |
-| PTA9B01 clone | — | — | 1 temperature, 1 resistance | — |
-| PWM8A04 | — | — | 3 PWM channels (frequency and duty) | — |
+Each family is shown with a small photograph; the full model table and all verified and
+documented-only details are in the [user guide](docs/guide.md).
 
-R4D7G04 has three analog inputs: I1 current 0–20 mA, V1 voltage 0–10 V and V2 voltage 0–24 V.
-RYR is a relay-only family: RYR404A, RYR408B and RYR416C were checked on live modules, while RYR432D is
-documented but has not been on the bench. There is no Product ID, so the wizard asks for the marking;
-the model decides whether the entry gets 4, 8, 16 or 32 switches. The address and speed are set by DIP
-switches and are not writable from Home Assistant; parity remains writable.
-N4VIA02 is a measurement-only module: each of its two channels measures current and voltage, so the
-entry has four analog sensors and no relays or inputs. Its current range is a model (`N4VIA02 1 A`,
-`2 A`, `5 A`) chosen by the marking on the module; the shunt value and the jumper are only an
-undocumented fallback for a worn-off marking. N4AIA is also measurement-only but with a Product ID:
-`N4AIA08` has eight current inputs, `N4AIB16` adds one voltage input and `N4AIC24` has 22 current and
-two voltage inputs. The current and voltage limits come from the profile, values above nominal are
-shown rather than clamped, and each readable coefficient has a disabled correction number. N43VD04 is
-voltage-only: four channels, three versions (5, 10 or 20 V), no Product ID, no parity and no
-auto-report. The version is chosen by marking; the four voltage sensors and corrections come from the
-profile, and a reset is the module's speed code 5. The PT100
-readers measure temperature (°C or °F on
-PT21A01/PT22B01) and the resistance of the sensor; the
-resistance is disabled by default because it is a calibration and diagnostics value rather than the
-point of the device. PTDNC04 measures four channels and switches its resolution between 0.1 °C and
-0.01 °C. R4D7G04, N4VIA02 and the PT100 readers have no Product ID register, so their model is
-confirmed in the wizard instead of being read from the device; where the family declares only one
-model the step is skipped.
+### Discrete I/O and relays
 
-PTA9B01 and its unmarked clone are separate families on purpose: the same register means "reset" on
-the original and "115200 baud" on the clone, and the integration does not guess from stray registers.
-Neither family has a parity register, an input-output relation or an answer-delay field, so those
-entities do not appear. The temperature readers come in documented temperature ranges; each range is a
-separate model (`PT21A01 A`, `PTA9B01 B`). The wizard asks for the model because the protocol does not
-report it; read the marking on the board. PTDNC04 works with a PT100 and with a PT1000 sensor on the
-same profile: the sensor type changes neither the register map nor the decode, so it is not a choice in
-the wizard.
+| Photo | Family | What it gives you |
+|---|---|---|
+| [![10IOAXX modules](docs/images/10ioaxx.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/10ioaxx/images/family-10ioaxx.webp) | **10IOAXX** | 1, 2, 4, 8 or 12 opto-isolated inputs with the same number of relays. Switches and binary sensors, the input-output relation select, the answer delay and diagnostics. The fast and slow firmware variants are both supported; the library detects which one is on the bus. |
+| [![25IO modules](docs/images/25io.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/25io/images/family-25io.webp) | **25IO** | 8, 16 or 32 inputs with the same number of field-effect outputs. The outputs are switches named Output, the inputs are binary sensors; relation, auto-report and delay are available. The command set selected by the M0 jumper is detected on the first poll. |
+| [![RYR relay modules](docs/images/ryr.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/ryr/images/ryr-family.png) | **RYR** | 4, 8, 16 or 32 relays without inputs. Switches, the answer delay and the command action; the address and speed are DIP switches and are not written from Home Assistant. |
+| [![R4D7G04 module](docs/images/r4d7g04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/r4d7g04/images/R4D7G04.webp) | **R4D7G04** | 4 relays, 2 discrete inputs and 3 analog inputs (current 0–20 mA, voltage 0–10 V and 0–24 V). Relays, binary sensors, analog sensors and corrections, two separate auto-report periods and the input-output relation. |
 
-Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure; the protocol is the
-same, so the integration works with the base model name. The model is what decides how many entities you
-get, and the number comes from the profile, not from the name.
+### Measurements
 
-![The five modules of the family: 10IOA01, 10IOA02, 10IOA04, 10IOA08 and 10IOA12](docs/images/family-10ioaxx.webp)
+| Photo | Family | What it gives you |
+|---|---|---|
+| [![N4AIA modules](docs/images/n4aia.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4aia/images/n4aia-family.webp) | **N4AIA** | 8, 16 or 24 analog current and voltage inputs. Analog sensors and readable correction numbers; no digital entities. The model is identified by Product ID. |
+| [![N4VIA02 module](docs/images/n4via02.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4via02/images/n4via02-board-front.png) | **N4VIA02** | Two voltage and current measurement channels in 1 A, 2 A and 5 A ranges. Four analog sensors and the answer delay; there is no Product ID or relation register. |
+| [![N43VD04 module](docs/images/n43vd04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n43vd04/images/n43vd04-board.png) | **N43VD04** | Four voltage inputs in 5 V, 10 V and 20 V ranges. Analog sensors and readable correction numbers; no Product ID, parity or auto-report. |
 
-The IO boards differ in channel count and size only; 12 V and 24 V are supply options, not models.
+### Temperature
 
-## Requirements
+| Photo | Family | What it gives you |
+|---|---|---|
+| [![PT21A01 and PT22B01 modules](docs/images/pt21a01.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pt21a01/images/PT21A01-PT22B01.webp) | **PT21A01 / PT22B01** | Single-channel PT100 readers with temperature and resistance sensors, the temperature unit select and the answer delay. |
+| [![PTDNC04 module](docs/images/ptdnc04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/ptdnc04/images/PTDNC04.webp) | **PTDNC04** | Four-channel PT100/PT1000 reader with temperature and resistance sensors, the resolution select, the restart timeout and the answer delay. |
+| [![PTA9B01 module](docs/images/pta9b01.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pta9b01/images/PTA9B01.webp) | **PTA9B01** | Single-channel PT100 reader on the compact early register map. Temperature and resistance sensors; the family has no parity, relation or answer-delay setting. |
+| [![PTA9B01 clone modules](docs/images/pta9b01-clone.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pta9b01/images/PTA9B01-clone.webp) | **PTA9B01 clone** | The unmarked clone of PTA9B01 with the same entities and map, but its own speed code and no software reset. |
 
-- Home Assistant 2026.10.4 or newer.
-- The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.15.0`, installed automatically from PyPI.
+### PWM outputs
 
-The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
-PTA9B01 families have no parity register at all, so their link is fixed at 8N1.
+| Photo | Family | What it gives you |
+|---|---|---|
+| [![PWM8A04 modules](docs/images/pwm8a04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pwm8a04/images/pwm8a04-variants.png) | **PWM8A04** | Three PWM outputs, each with its own frequency and duty cycle as two numbers, plus the answer delay. The setpoints do not survive a power cycle. |
+
+Models verified only against the manufacturer's documentation are marked as such in the
+[user guide](docs/guide.md): `RYR432D`, `25IOB16`, `25IOC32`, `N4AIB16`, `N4AIC24`,
+`N43VD04 5 V` and `N43VD04 20 V`.
 
 ## Installation
 
-The integration is distributed through the [Marketplace](https://www.home-assistant.io/integrations/marketplace):
-add the repository `https://github.com/sergeyastakhov/ha-eletechsup`, install **Eletechsup**, restart
-Home Assistant. Updating is the same screen: the Marketplace offers the new version.
+The integration is distributed through the
+[Marketplace](https://www.home-assistant.io/integrations/marketplace): add the repository
+`https://github.com/sergeyastakhov/ha-eletechsup`, install **Eletechsup**, and restart Home Assistant.
+It needs Home Assistant 2026.10.4 or newer and the `modbus` integration;
+`eletechsup-modbus-library==0.17.1` is installed automatically.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=eletechsup)
 
-## Setup
+## Documentation
 
-One module is one config entry. Several modules on one line share the connection automatically: add each
-one with its own bus address.
-
-1. **Settings → Devices & services → Add integration → Eletechsup**.
-2. Pick the **family** and how the module is connected: a **serial port** for a module wired to this Home
-   Assistant (directly, through an RS485 adapter or a serial proxy), or the **network** for a module
-   behind a Modbus TCP gateway. Neither field has a default: the family field starts empty and stays empty
-   until you pick a family, because the family decides the baud rates the next step offers and the address
-   range it accepts, so a guessed family would offer the wrong ones.
-3. Fill the link: the port (or host and port of the gateway, 502 by default), the baud rate chosen from
-   the family's set, parity, stop bits, and the module's address on the bus. A family without a parity
-   register (PTA9B01 and its clone) has no parity field: its link is fixed at 8N1.
-4. The integration reads the identification register and shows the **model** that value maps to. Confirm
-   it, or pick another model of the family when the module reports an unknown product ID — a compatible
-   module with a new ID is not a reason to throw the device away. When the family has no Product ID
-   register, the wizard confirms the link another way and picks the model by hand if the family offers
-   more than one. The step is skipped when there is nothing to choose: one model is applied
-   automatically, and a family with a single profile creates the entry straight after the link check.
-   Only a family with several models keeps the step, and then it asks for the model to match the marking
-   on the board. RYR is the relay-only exception: it offers four models by marking, and the README notes
-   that RYR432D has not been bench-verified. The list shows the documented ranges as separate models
-   (`PT21A01 A`, `PT21A01 B`). The protocol reports neither the range nor the sensor type, so the wizard
-   never guesses them: read the marking on the board.
-5. **Submit**: the entry is created and the entities appear.
-
-**Reconfigure** changes the link only (port or gateway, address). Use it after the module was moved to
-another address, or after a bus-settings write whose power cycle already happened.
-
-### Why the model is read from the device and can still be changed
-
-The product ID register is the only thing a module says about itself; the model is the profile that value
-maps to, and the profile decides how many channels the entities have. Reading it removes the question
-"which model is this", but the register can be unknown to this version of the integration or absent from
-a module that is otherwise compatible. The manual choice exists for exactly that case, and the diagnostics
-file shows the chosen model next to the value the device reports, so a wrong pick is visible. R4D7G04
-has no Product ID register at all; the wizard verifies the link with an analog read and creates the entry
-with the only model the family declares. RYR also has no Product ID: it verifies the five-register
-settings block and asks which of the four relay boards is on the desk.
-
-## Entities
-
-| Entity | What it is | Notes |
-|---|---|---|
-| **Frequency P1 …**, **Duty cycle P1 …** | `number`, hertz and percent | PWM8A04 only; both are operational controls, so neither carries a category and both are enabled. Zero hertz holds the channel low, which is how a channel is switched off; the limits come from the profile |
-| **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
-| **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
-| **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
-| **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step and the upper bound come from the family: 1 ms on 10IOAXX, 40 ms up to 1000 ms on RYR, R4D7G04, N4AIA and N43VD04 |
-| **Restart timeout** | `number`, seconds | configuration, **disabled by default**, PTDNC04 only: how long the module waits for the bus before rebooting; 0 switches the restart off |
-| **Temperature unit** | `select`, °C or °F | configuration, PT21A01/PT22B01 only; the temperature sensor follows the setting and its value is not converted twice |
-| **Temperature resolution** | `select`, 0.1 or 0.01 °C | configuration, PTDNC04 only; the temperature sensors show the digits the setting justifies, resistance stays at 0.1 Ω |
-| **Correction I1**, **Correction V1**, **Correction V2** | `number`, one per analog channel | configuration, **disabled by default**; only for a family whose correction is readable back (R4D7G04, N4AIA, N43VD04), 1000 meaning 1:1 |
-| **Current I1**, **Voltage V1**, **Voltage V2** | `sensor`, mA and V | the analogue channels the model declares: R4D7G04 has one current and two voltage inputs |
-| **Current I1 … I8**, **I1 … I15**, **I1 … I22**; **Voltage V1+ / V2+** | `sensor`, mA and V | N4AIA08/16/24 channels; values above nominal are shown with `out_of_range`, not clamped |
-| **Voltage V1 … V4** | `sensor`, V | N43VD04's four channels; the nominal 5/10/20 V comes from the model, values above it stay with `out_of_range` |
-| **Current I1-/O1-**, **Current I2-/O2-**, **Voltage I1±**, **Voltage I2±** | `sensor`, mA and V | N4VIA02's two channels, all enabled by default; the current limit follows the model (1, 2 or 5 A) |
-| **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
-| **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers, N4VIA02 and N4AIA report one, and N4VIA02 has no Product ID sensor. N43VD04 reports address and speed only: it has no Product ID, parity or auto-report. RYR reports address, speed and parity only: it has no Product ID or auto-report |
-
-Entities of one entry are grouped under one device named after the entry, and every entity id is built
-from the entry and its channel, so renaming the device or changing the address keeps history intact.
-A module that stops answering makes its entities unavailable after three failed polls and brings them
-back by itself when it answers again.
-
-### Temperature range and the sensor type
-
-Every documented temperature range is its own model: PT21A01/PT22B01 and PTDNC04 have A
-(−40…+220 °C) and B (−40…+500 °C), PTA9B01 has A (−20…+400 °C) and B (−20…+220 °C). The range is part
-of the model name the wizard shows, so the user picks the profile that matches the marking on the
-board. PTDNC04 accepts a PT100 and a PT1000 sensor on the same profile: the sensor type changes
-neither the register map nor the decoding, so it is not part of the model name.
-
-The limits live on the analog channel, so any channel that declares them — temperature, current or
-voltage — carries `nominal_min`, `nominal_max` and `out_of_range` as state attributes. The flag is a
-hint, not a diagnosis: an open or shorted input is clamped by the firmware to one edge (about −45 °C on
-PT1000, −41…−49 °C on PT100), so those states look like a real temperature outside the range and the
-integration does not claim to tell them apart. The entity stays available, the value is shown as it is,
-and no repair is raised.
-
-The B ranges are documented by the manufacturer but were not measured on a live module, unlike A.
-
-The B ranges are documented by the manufacturer but were not measured on a live module, unlike A.
-
-`docs/entities.md` has the full map from the profile to the entities and the identifiers.
-
-## The input-output relation
-
-The module can drive relays from its inputs on its own. The `select` offers the six documented modes:
-
-| Mode | What the module does |
-|---|---|
-| Not related | inputs and relays are independent |
-| Toggle | each edge on an input toggles its relay |
-| Mutual interlocking | an input switches its relay on and every other one off |
-| Momentary | an input switches its relay on for about half a second |
-| Interlocking pairs | an input switches its relay on and its neighbour off (pairs 1–2, 3–4, 5–6, 7–8) |
-| Output follows input | the relay repeats the input level |
-
-In the interlocking modes relays are switched off without any command from Home Assistant. That is the
-module working as documented, not a bug: the integration shows the state it reads, so you see the relays
-off after the next poll.
-
-The factory mode differs between batches — one reported "toggle", another "not related" — so the entity
-shows what the device reports and never assumes a default.
-
-## Actions
-
-### `eletechsup.send_digital_output_command`
-
-Sends one command to a relay. The device is chosen through a device selector, and the fields are:
-
-| Field | Meaning |
-|---|---|
-| `device_id` | the Eletechsup module, chosen with a device selector |
-| `channel` | relay number, counted from 1 on the board and in the UI |
-| `command` | `on`, `off`, `toggle`, `interlock`, `momentary`, `delay`, `all_on` or `all_off` |
-| `delay_seconds` | seconds the relay stays on; required only for `delay`, from 0 to 255 |
-
-```yaml
-action: eletechsup.send_digital_output_command
-data:
-  device_id: 0123456789abcdef0123456789abcdef
-  channel: 3
-  command: momentary
-```
-
-```yaml
-action: eletechsup.send_digital_output_command
-data:
-  device_id: 0123456789abcdef0123456789abcdef
-  channel: 1
-  command: delay
-  delay_seconds: 2
-```
-
-```yaml
-action: eletechsup.send_digital_output_command
-data:
-  device_id: 0123456789abcdef0123456789abcdef
-  channel: 1
-  command: all_off
-```
-
-`all_on` and `all_off` change every relay. The documentation addresses them to channel 1, but the
-firmware accepts them from any channel; `channel` is the register that carries the command, not the
-only relay that changes. `on`/`off` are included for completeness, while the switch remains the normal
-way to toggle a relay. The action does not create entities: after `toggle`, `interlock` or `delay`, the
-switch shows the result after the next poll.
-
-## Bus settings and the power cycle
-
-**Configure** on the device card opens the bus settings: baud rate where the family writes it, parity
-where it has the register, and the address on a family whose address is written rather than switched.
-The fields show what the module reports, not what the entry says. RYR is the DIP-switch case: its
-speed and address are fixed on the board, so its dialog offers only parity. The connection step still
-asks for the speed because Home Assistant has to speak to the module at the speed the DIP switches set;
-that value is not written to the module.
-
-The write is behind a confirmation, because the module stores the new values immediately but keeps
-answering on the old ones until it is switched off and on again. After that power cycle this entry cannot
-reach it: run **Reconfigure** with the new values.
-
-A repair named *stores different bus settings* appears when the module's stored values differ from the
-entry's link, and disappears by itself when they match again — either because the values were written
-back before the cycle, or because the entry was reconfigured afterwards.
-
-The address is the exception to the power cycle: it applies at once, so after writing it the module
-answers on the new address only. The entry remembers the move, raises *was moved to another address*
-with both addresses, and refuses to open the bus settings until **Reconfigure** stores the new address;
-the repair clears itself after the first successful poll. A dialog that keeps the address unchanged
-sends no address frame at all.
-
-## What Home Assistant does not see
-
-- **Short pulses.** Inputs are read once per poll, so a pulse shorter than the poll interval is missed;
-  the module does not latch input edges. On the momentary mode the module itself holds the relay for
-  about half a second, which the next poll usually sees.
-- **Unsolicited reports.** The module can send input states and analog values on its own. That takes the
-  bus and makes polls miss, so the integration raises one repair while any auto-report period is on, and
-  its fix writes a zero to every period the module has instead of using them.
-- **Firmware version and serial number.** The family has no registers for them, so the device card shows
-  neither.
-- **PWM8A04 setpoints do not survive a power cut.** The module starts generating 1000 Hz and 50 % on
-  every channel, and the integration shows what it reads instead of writing the old values back: set the
-  frequency and the duty again after the power comes back. A channel has no on/off entity either —
-  frequency 0 is the off state.
-
-## Data updates
-
-`local_polling`, owned by the coordinator. Each poll reads the block that proves the module is alive —
-the digital state on a relay module, the analogue block on a reader, which is the whole poll of a PT100
-reader — and the analogue block next to it when the family has both. The settings block is read on the
-first poll and then every 12th poll (about a minute); the readable corrections with every poll, so their
-numbers show what the device stored rather than what was written. Blocks the family does not have are
-simply absent: `device.digital`, `device.analog` and `device.pwm` are `None` there, and no entity of
-that subsystem is created. A settings write is followed by a read-back, so a module that acknowledges a
-write but keeps another value is reported instead of pretending success.
-
-Three failed polls in a row make the entities unavailable with one warning in the log; the first
-successful poll after that logs one line and brings them back. A single lost frame is retried quietly. A
-failed settings read is not an outage: the state came through, so the module is alive.
-
-A failed analogue read is not an outage either: the relays and inputs still show their state, and only
-the analogue, temperature and correction entities go unavailable until the channels answer again. A
-temperature reader stays loaded and returns its values with the next successful poll. A
-measurement-only family has no digital state, so its analogue poll is the liveness check: one failed
-read hides the sensors, three failed polls in a row mark the entry unavailable, and the first
-successful poll brings both back.
-
-## Known limitations
-
-- **The slow firmware hangs under load.** In the same batch two firmware generations exist. The slow one
-  answers in 90–130 ms instead of 12–17 ms and can stop answering after a burst of frames; it revives
-  only by removing and restoring power. This was seen on addresses 1, 2 and 3 — the address is not the
-  cause, and normal polling at 5 seconds did not reproduce it in five minutes of tests. A silent module
-  is most likely the result of external stress: another master on the bus, manual experiments, frequent
-  restarts.
-- **The answer-delay register is read-only on some modules.** The entity reports the refusal as an error
-  instead of silently doing nothing.
-- **The factory reset is not exposed.** The library can do it, but a destructive command next to relays
-  needs its own conversation with the user.
-- **R4D7G04 does not report a product ID.** The wizard cannot use it to confirm the model, so it reads
-  the state of the only model the family declares and goes straight to the entry; the model is stored in
-  the entry, not read from the device.
-- **The B temperature range is documented, not measured.** Only version A was on the bench; the range
-  is shown as the nominal one, but no claim is made about how version B reports an open or shorted
-  sensor.
-- **An open or shorted sensor is not distinguishable by the value.** Both are clamped to the same edge
-  of the measurable window, so `out_of_range` says "outside the nominal range", not "broken sensor".
-- **The PT100 readers are not calibrated from Home Assistant.** Their absolute or offset corrections and
-  the multi-point calibration are write-only registers with no read-back, and setting them needs its own
-  conversation about the reference points. The integration exposes the measurements and the unit and
-  resolution settings, not the calibration.
-- **N4VIA02 calibration is not exposed either.** Its current and voltage corrections are write-only,
-  and a wrong value spoils the channel; the integration shows the four measurements and the settings.
-  The current range is chosen by the model marking on the module; the shunt value and the jumper are
-  only an undocumented fallback and may change with a new batch.
-- **RYR432D is documented, not bench-verified.** Its 32-relay profile comes from the manufacturer's
-  documentation; RYR404A, RYR408B and RYR416C were checked on live modules.
-- **N4AIB16 and N4AIC24 are documented, not bench-verified.** Their channel counts and voltage
-  inputs come from the library's documented profiles; N4AIA08 was checked on a live module.
-- **N4AIA corrections are reset by a factory reset.** Unlike R4D7G04, the coefficient returns to
-  1000; save the values if a calibration matters before resetting the module.
-- **N43VD04 5 V and 20 V are documented, not bench-verified.** Only the 10 V version was checked;
-  its saturation is around 13.2 V, so values above the nominal 10 V are shown rather than clamped.
-- **N43VD04 reverse polarity is not detectable.** The word is unsigned and can look like a positive
-  voltage; the integration shows it as read, with `out_of_range` only when it exceeds the nominal.
-- **N43VD04 needs 8–25 V supply for the full input range.** Below 8 V the upper measurement limit
-  shrinks, but the module does not report its supply, so the integration cannot warn about it.
-- **RYR speed and address are DIP switches.** The bus-settings dialog writes only parity; changing the
-  speed or address means changing the switches and then reconfiguring the entry. The connection step
-  still needs the speed the switches set.
-- **The command action is not a device-card control.** It is available under Actions and documented
-  here; the switch covers on and off, and the action covers momentary, interlock, delay and the global
-  commands without creating dozens of button entities.
-- **PTA9B01 and its clone have no parity, relation or answer-delay register.** The parity field does not
-  appear in the bus-settings dialog, and those entities are not created; the link is fixed at 8N1.
-- **The address is set by switches on the 10IOAXX and RYR families.** The field does not appear in the
-  bus-settings dialog; a family that writes the address shows it. On RYR the speed is switched too, so
-  its dialog writes only parity.
-- **The address range is 1–63 on 10IOAXX and RYR.** That is what the switches and the documentation
-  give; the integration rejects anything outside it before a frame is sent. N4AIA takes 1–248,
-  R4D7G04 takes 1–247, PT21A01 1–254 and PTDNC04/PTA9B01 1–247, as their profile says.
-
-## Troubleshooting
-
-| Symptom | What to check |
-|---|---|
-| The port is refused as busy | Another entry or a `modbus` hub from `configuration.yaml` holds it. The message names what holds it: a YAML hub, or the same device under another path (`/dev/ttyUSB0` versus `/dev/serial/by-id/…`). Use one name for the device. |
-| The module does not answer | Check the address, the wiring and the bus settings. A module that answers but refuses the identification read is reported as unsupported rather than unknown. |
-| The module answers, the model is empty | Its product ID is unknown to this version: update the integration, or pick the model by hand. |
-| Relays switch on their own | The input-output relation. Set it to *Not related* in the device card. |
-| The bus settings dialog says the module stores other values | The write was stored; switch the module off and on, then run **Reconfigure** with the new values. |
-| Entities are unavailable | Three polls failed. Check the log line with the module name; the entities return by themselves. |
-| A temperature sensor is unavailable while the entry works | The analogue block did not answer on the last poll; the sensors return with the next one. |
-| The resistance sensor is missing | It ships disabled: enable it in the entity settings when calibration or diagnostics need it. |
-| Error texts show translation keys instead of sentences | The frontend caches translations: reload the page hard (Ctrl+F5), and after an update restart Home Assistant. |
-| Need more detail in the log | The integration logs under `custom_components.eletechsup`, the protocol library under `eletechsup_modbus_library`, the Modbus backend under `modbus_connection` and `tmodbus`. |
-
-Diagnostics: **Download diagnostics** on the device card, or **Settings → Devices & services → Eletechsup
-→ ⋮ → Download diagnostics**. The file carries the entry data with the serial port path replaced by
-`**REDACTED**`, the family, model and profile, the settings the module reports, the state masks, the raw
-registers of every block the family has, and the last exchange error; it is produced even when the
-module is silent.
-
-## Development
-
-The suite runs on the Home Assistant test harness, pinned in `requirements_test.txt` to the same Home
-Assistant version `hacs.json` declares; a test fails when the two drift apart.
-
-```bash
-python -m pytest -q
-python -m ruff format --check .
-python -m ruff check .
-python -m mypy custom_components scripts
-python scripts/check_translations.py
-```
-
-What a local run does not cover: `hassfest` and the HACS action are separate GitHub Actions, so a green
-local run says nothing about them. On Windows the harness needs the Unix-only modules it imports
-(`fcntl`, `resource`) and one socket plugin turned off; the suite is otherwise the same as in CI, which
-runs on Linux.
-
-## Removal
-
-**Settings → Devices & services → Eletechsup → ⋮ → Delete**. The entry, its entities and its repairs go
-away; the module keeps its settings, and another master can use the bus afterwards. Nothing is written to
-the device on removal.
+- [User guide](docs/guide.md) — setup, entities, relation, actions, bus settings, data updates,
+  limitations and troubleshooting.
+- [Release notes](docs/releases/) — what changed in each version.
+- [Protocol library](https://github.com/sergeyastakhov/eletechsup-modbus-library) — register maps and
+  device documentation.
 
 ## License
 

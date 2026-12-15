@@ -18,6 +18,7 @@ CONF_UNIT_ID: Final = "unit_id"
 CONF_BAUDRATE: Final = "baudrate"
 CONF_PARITY: Final = "parity"
 CONF_STOPBITS: Final = "stopbits"
+CONF_MESSAGE_SPACING_MS: Final = "message_spacing_ms"
 
 TYPE_SERIAL: Final = "serial"
 TYPE_TCP: Final = "tcp"
@@ -28,6 +29,7 @@ DEFAULT_BAUDRATE: Final = 9600
 DEFAULT_PARITY: Final = "N"
 DEFAULT_STOPBITS: Final = 1
 DEFAULT_UNIT_ID: Final = 1
+DEFAULT_MESSAGE_SPACING_MS: Final = 0
 
 #: The low byte of a delayed command carries the number of seconds.
 MAX_DELAY_SECONDS: Final = 255
@@ -97,6 +99,7 @@ PLATFORMS: Final[list[Platform]] = [
 #: may know more; those are added by their own change with the entities they need.
 SUPPORTED_FAMILIES: Final[tuple[str, ...]] = (
     "10ioaxx",
+    "25io",
     "ryr",
     "r4d7g04",
     "n4via02",

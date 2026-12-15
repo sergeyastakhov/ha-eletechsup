@@ -55,6 +55,7 @@ def make_family(*, with_settings: bool = True, **overrides: Any) -> DeviceFamily
         "build": FAMILY_10IOAXX.build if with_settings else _digital_only,
         "min_address": 1,
         "max_address": 63,
+        "max_return_time_steps": FAMILY_10IOAXX.max_return_time_steps,
     }
     defaults.update(overrides)
     return DeviceFamily(**defaults)

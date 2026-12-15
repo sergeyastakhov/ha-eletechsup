@@ -21,14 +21,16 @@
           "baudrate": "Baud rate",
           "parity": "Parity",
           "stopbits": "Stop bits",
-          "unit_id": "Bus address"
+          "unit_id": "Bus address",
+          "message_spacing_ms": "Pause between frames (ms)"
         },
         "data_description": {
           "device": "Port the module is connected to, or a port shared over the network by a serial proxy.",
           "baudrate": "One of the rates the family supports; the factory setting is 9600.",
           "parity": "Must match the module; the factory setting is none.",
           "stopbits": "Must match the module; the factory setting is one.",
-          "unit_id": "Address of the module on the bus. The family sets the allowed range."
+          "unit_id": "Address of the module on the bus. The family sets the allowed range.",
+          "message_spacing_ms": "Quiet time before and after each request, in milliseconds. Leave 0 unless the module needs it; 100 ms is recommended for the slow 10IOAXX firmware."
         }
       },
       "tcp": {
@@ -37,12 +39,14 @@
         "data": {
           "host": "Host",
           "port": "Port",
-          "unit_id": "Bus address"
+          "unit_id": "Bus address",
+          "message_spacing_ms": "Pause between frames (ms)"
         },
         "data_description": {
           "host": "Host name or IP address of the gateway.",
           "port": "Modbus TCP port; 502 unless the gateway says otherwise.",
-          "unit_id": "Address of the module on the bus behind the gateway. The family sets the allowed range."
+          "unit_id": "Address of the module on the bus behind the gateway. The family sets the allowed range.",
+          "message_spacing_ms": "Quiet time before and after each request, in milliseconds. Leave 0 unless the module needs it; 100 ms is recommended for the slow 10IOAXX firmware."
         }
       },
       "model": {
@@ -75,7 +79,8 @@
           "baudrate": "Baud rate",
           "parity": "Parity",
           "stopbits": "Stop bits",
-          "unit_id": "Bus address"
+          "unit_id": "Bus address",
+          "message_spacing_ms": "Pause between frames (ms)"
         },
         "data_description": {
           "device": "Port the module is connected to, or a port shared over the network by a serial proxy.",
@@ -84,7 +89,8 @@
           "baudrate": "One of the rates the family supports.",
           "parity": "Must match the module.",
           "stopbits": "Must match the module.",
-          "unit_id": "Address of the module on the bus."
+          "unit_id": "Address of the module on the bus.",
+          "message_spacing_ms": "Quiet time before and after each request, in milliseconds."
         }
       }
     },
@@ -246,6 +252,9 @@
     "switch": {
       "relay": {
         "name": "Relay {channel}"
+      },
+      "output": {
+        "name": "Output {channel}"
       }
     }
   },
@@ -397,6 +406,7 @@
     "family": {
       "options": {
         "10ioaxx": "10IOAXX — N inputs and N relays on RS485",
+        "25io": "25IO — 8/16/32 inputs and field outputs",
         "ryr": "RYR — 4/8/16/32 relays without inputs",
         "pt21a01": "PT21A01 / PT22B01 — one PT100 channel",
         "pta9b01": "PTA9B01 — one PT100 channel",

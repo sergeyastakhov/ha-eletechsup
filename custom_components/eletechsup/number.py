@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from eletechsup_modbus_library import EletechsupError
+from eletechsup_modbus_library.families.family_10ioaxx import IOAXXSettingsBlock
 from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency, UnitOfTime
@@ -56,10 +57,11 @@ async def async_setup_entry(
 class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     """The answer delay of the module, in milliseconds.
 
-    The register counts family steps, not milliseconds: a step is one millisecond
-    on 10IOAXX and 40 ms on the families that measure in tens, so both the
-    increment and the upper bound come from ``bus_delay_step_ms`` and the entity
-    still shows the delay in milliseconds.
+    The register counts steps, not milliseconds: a step is one millisecond on
+    10IOAXX with the fast firmware and 40 ms with the slow one, and 40 ms on the
+    families that measure in tens. Both the increment and the upper bound come
+    from the family, and on 10IOAXX from the firmware variant found by the
+    settings block; the entity still shows the delay in milliseconds.
 
     Disabled by default: it matters to the few who fight a long line, and on some
     modules the register is read-only, so writing it fails honestly instead of
@@ -77,10 +79,25 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     def __init__(self, coordinator: EletechsupCoordinator, settings: SettingsBlock) -> None:
         """Bind the entity to the settings block and to the family's step."""
         super().__init__(coordinator, "return_time")
-        family = coordinator.device.profile.family
-        self._attr_native_step = family.bus_delay_step_ms
-        self._attr_native_max_value = family.max_return_time_steps * family.bus_delay_step_ms
         self._settings = settings
+
+    def _limits(self) -> tuple[int, int]:
+        """The delay step and upper bound in milliseconds, for this firmware."""
+        if isinstance(self._settings, IOAXXSettingsBlock):
+            return self._settings.return_time_step_ms, self._settings.max_return_time_ms
+        family = self.coordinator.device.profile.family
+        step = family.bus_delay_step_ms
+        return step, family.max_return_time_steps * step
+
+    @property
+    def native_step(self) -> float | None:
+        """The step of the detected firmware, or of the family."""
+        return float(self._limits()[0])
+
+    @property
+    def native_max_value(self) -> float:
+        """The upper bound in milliseconds."""
+        return float(self._limits()[1])
 
     @property
     def native_value(self) -> float | None:
@@ -93,11 +110,12 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
         try:
             await self._settings.set_return_time(round(value))
         except ValueError as err:
+            step = self._limits()[0]
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="invalid_step",
                 translation_placeholders={
-                    "step": str(self.coordinator.device.profile.family.bus_delay_step_ms),
+                    "step": str(step),
                 },
             ) from err
         except (ModbusError, EletechsupError) as err:

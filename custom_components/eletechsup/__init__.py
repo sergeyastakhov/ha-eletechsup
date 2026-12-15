@@ -14,8 +14,10 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import (
     CONF_FAMILY,
+    CONF_MESSAGE_SPACING_MS,
     CONF_MODEL,
     CONF_UNIT_ID,
+    DEFAULT_MESSAGE_SPACING_MS,
     DOMAIN,
     ISSUE_ADDRESS_MOVED,
     ISSUE_AUTO_REPORT_ENABLED,
@@ -89,7 +91,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
             translation_key="connection_conflict",
             translation_placeholders={"link": create_link_label(entry.data)},
         ) from err
-    device = _create_device(unit, profile)
+    device = _create_device(
+        unit,
+        profile,
+        entry.data.get(CONF_MESSAGE_SPACING_MS, DEFAULT_MESSAGE_SPACING_MS),
+    )
     coordinator = EletechsupCoordinator(hass, entry, device)
     coordinator.async_restore_repairs()
 
@@ -100,14 +106,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -
     return True
 
 
-def _create_device(unit: ModbusUnit, profile: DeviceProfile) -> EletechsupDevice:
+def _create_device(
+    unit: ModbusUnit,
+    profile: DeviceProfile,
+    message_spacing_ms: int | None = None,
+) -> EletechsupDevice:
     """Build the device object of one profile.
 
     The object carries no hardware variant any more: a documented difference
     that changes neither the register map nor the decode is a family fact, and a
     different range is a profile of its own.
     """
-    return EletechsupDevice(unit, profile)
+    return EletechsupDevice(unit, profile, message_spacing_ms=message_spacing_ms)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EletechsupConfigEntry) -> bool:

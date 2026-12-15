@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
+from eletechsup_modbus_library import Blocks, SettingsBlock
+from eletechsup_modbus_library.families.family_10ioaxx.components import IOAXXSettings
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from modbus_connection import ModbusTimeoutError
@@ -19,6 +22,11 @@ if TYPE_CHECKING:
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 RETURN_TIME_REGISTER = 0x00FC
+
+
+def _plain_settings(unit: Any, profile: Any) -> Blocks:
+    """A family without the 10IOAXX firmware-aware settings block."""
+    return Blocks(settings=SettingsBlock(unit, profile, IOAXXSettings(unit)))
 
 
 def _entity_id(hass: HomeAssistant, entry: MockConfigEntry) -> str:
@@ -90,13 +98,13 @@ async def test_writing_the_delay_confirms_it(
 async def test_a_value_above_the_limit_is_refused(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
-    """The register holds one byte, so the form refuses more before the bus."""
+    """The fast 10IOAXX reads back up to 1000 steps, so the form refuses more."""
     writes: list[Any] = []
     mock_unit.on_write(writes.append)
     entity_id = await _enable(hass, loaded_entry)
 
     with pytest.raises(ServiceValidationError):
-        await _set(hass, entity_id, 300)
+        await _set(hass, entity_id, 1001)
 
     assert writes == []
 
@@ -137,6 +145,7 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
     """A 40 ms step with 25 steps is 0…1000 ms, as the family document says."""
     coarse = make_profile(
         make_family(
+            build=_plain_settings,
             name="10IOAXX with a coarse step",
             bus_delay_step_ms=40,
             max_return_time_steps=25,
@@ -212,3 +221,29 @@ async def test_no_delay_without_a_settings_block(
         )
         is None
     )
+
+
+async def test_a_slow_firmware_sets_a_coarse_step(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
+) -> None:
+    """A slow 10IOAXX counts 40 ms steps, so 100 ms becomes 80 ms."""
+    original = mock_unit.read_holding_registers
+
+    async def slow_product_read(address: int, count: int) -> list[int]:
+        if address == 0x00F7 and count == 1:
+            await asyncio.sleep(0.120)
+        return await original(address, count)
+
+    mock_unit.read_holding_registers = slow_product_read  # type: ignore[method-assign]
+    mock_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = await _enable(hass, mock_entry)
+
+    state = hass.states.get(entity_id)
+    assert state.attributes["step"] == 40
+    assert state.attributes["max"] == 1000
+
+    await _set(hass, entity_id, 100)
+    assert mock_unit.holding[RETURN_TIME_REGISTER] == 2
+    assert hass.states.get(entity_id).state == "80.0"

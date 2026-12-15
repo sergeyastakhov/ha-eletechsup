@@ -31,6 +31,7 @@
     'settings': dict({
       'address': 1,
       'baudrate': 9600,
+      'message_spacing_ms': 0,
       'parity': 0,
       'return_time_ms': 0,
     }),

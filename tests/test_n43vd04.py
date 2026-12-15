@@ -216,7 +216,12 @@ async def test_diagnostics_are_minimal(
 
     assert diagnostics["family"] == "n43vd04"
     assert diagnostics["model"] == MODEL
-    assert set(diagnostics["settings"]) == {"address", "baudrate", "return_time_ms"}
+    assert set(diagnostics["settings"]) == {
+        "address",
+        "baudrate",
+        "message_spacing_ms",
+        "return_time_ms",
+    }
     assert "state" not in diagnostics
     assert diagnostics["raw"]["holding"][0x0000] == 498
 

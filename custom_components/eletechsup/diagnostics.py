@@ -86,6 +86,7 @@ async def async_get_config_entry_diagnostics(
         {
             "outputs_mask": None if digital is None else digital.outputs_mask,
             "inputs_mask": None if digital is None else digital.inputs_mask,
+            "command_set": None if digital is None else getattr(digital, "command_set", None),
         }
     )
     diagnostics: dict[str, Any] = {

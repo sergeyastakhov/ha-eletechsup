@@ -27,6 +27,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.eletechsup.const import (
     CONF_BAUDRATE,
     CONF_FAMILY,
+    CONF_MESSAGE_SPACING_MS,
     CONF_MODEL,
     CONF_PARITY,
     CONF_STOPBITS,
@@ -79,13 +80,15 @@ def _options(schema: probatio.Schema, key: str) -> Any:
     raise AssertionError(message)
 
 
-async def _open_link(hass: HomeAssistant, step: str) -> dict[str, Any]:
+async def _open_link(
+    hass: HomeAssistant, step: str, family: str = FAMILY_10IOAXX.key
+) -> dict[str, Any]:
     """Start the flow, name the family and the transport, open the link form."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_FAMILY: FAMILY_10IOAXX.key, CONF_TYPE: step}
+        result["flow_id"], {CONF_FAMILY: family, CONF_TYPE: step}
     )
 
 
@@ -193,8 +196,66 @@ async def test_the_entry_is_created_from_the_link_and_the_model(
         CONF_PORT: 502,
         CONF_UNIT_ID: 1,
         CONF_MODEL: MODEL_10IOA08,
+        CONF_MESSAGE_SPACING_MS: 0,
     }
     assert result["result"].unique_id == "tcp:192.168.1.50:502#1"
+
+
+async def test_message_spacing_is_stored_without_changing_the_unique_id(
+    hass: HomeAssistant, tcp_form: dict[str, Any]
+) -> None:
+    """A link parameter is saved in the entry but does not name the device."""
+    result = await _open_link(hass, TYPE_TCP)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**tcp_form, CONF_MESSAGE_SPACING_MS: 100}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MODEL: MODEL_10IOA08}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MESSAGE_SPACING_MS] == 100
+    assert result["result"].unique_id == "tcp:192.168.1.50:502#1"
+
+
+async def test_message_spacing_above_the_limit_is_rejected(
+    hass: HomeAssistant, tcp_form: dict[str, Any]
+) -> None:
+    """The selector refuses a value the library would refuse before a frame."""
+    result = await _open_link(hass, TYPE_TCP)
+
+    with pytest.raises(data_entry_flow.InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**tcp_form, CONF_MESSAGE_SPACING_MS: 60001}
+        )
+
+
+@pytest.mark.parametrize(
+    ("product_id", "model"),
+    [
+        (2508, "25IOA08"),
+        (2516, "25IOB16"),
+        (2532, "25IOC32"),
+    ],
+)
+async def test_25io_models_come_from_the_product_id(
+    hass: HomeAssistant,
+    read_product_id: AsyncMock,
+    tcp_form: dict[str, Any],
+    product_id: int,
+    model: str,
+) -> None:
+    """The 25IO family has three profiles and the Product ID picks one."""
+    read_product_id.return_value = product_id
+
+    result = await _open_link(hass, TYPE_TCP, family="25io")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], tcp_form)
+
+    assert result["step_id"] == "model"
+    assert _default(result["data_schema"], CONF_MODEL) == model
+    assert _options(result["data_schema"], CONF_MODEL) == [
+        profile.model for profile in profiles_for_family("25io")
+    ]
 
 
 async def test_the_serial_form_starts_from_the_factory_link(
@@ -260,6 +321,7 @@ async def test_a_wider_family_range_is_accepted(
         build=lambda unit, profile: Blocks(),
         min_address=1,
         max_address=247,
+        max_return_time_steps=1000,
     )
     with patch(f"{FLOW}.family_for", return_value=wide):
         result = await _open_link(hass, TYPE_TCP)
@@ -519,6 +581,30 @@ async def test_reconfigure_changes_the_address_and_keeps_the_rest(
     assert mock_entry.data[CONF_MODEL] == MODEL_10IOA08
     assert mock_entry.unique_id == "tcp:192.168.1.51:502#5"
     assert mock_entry.title == "10IOA08 (192.168.1.51:502 #5)"
+    reload.assert_called_once_with(mock_entry.entry_id)
+
+
+async def test_reconfigure_sets_the_message_spacing(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The link dialog can change the pause without renaming the device."""
+    mock_entry.add_to_hass(hass)
+    new_form = {
+        CONF_HOST: "192.168.1.50",
+        CONF_PORT: 502,
+        CONF_UNIT_ID: 1,
+        CONF_MESSAGE_SPACING_MS: 100,
+    }
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await _open_reconfigure(hass, mock_entry)
+        assert CONF_MESSAGE_SPACING_MS in result["data_schema"].schema
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], new_form)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_entry.data[CONF_MESSAGE_SPACING_MS] == 100
+    assert mock_entry.unique_id == "tcp:192.168.1.50:502#1"
     reload.assert_called_once_with(mock_entry.entry_id)
 
 

@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.eletechsup import async_migrate_entry, async_setup_entry
 from custom_components.eletechsup.const import (
     CONF_FAMILY,
+    CONF_MESSAGE_SPACING_MS,
     CONF_MODEL,
     DOMAIN,
     ISSUE_AUTO_REPORT_ENABLED,
@@ -64,6 +65,9 @@ async def test_setup_reads_the_state_and_the_settings(
     assert [(event.address, event.count) for event in patched_unit.read_events] == [
         (0x0080, 1),
         (0x0090, 1),
+        (0x00F7, 1),
+        (0x00F7, 1),
+        (0x00F7, 1),
         (SETTINGS_BLOCK, 9),
     ]
 
@@ -77,6 +81,31 @@ async def test_the_entry_keeps_the_coordinator(
     coordinator = mock_entry.runtime_data
     assert coordinator.device.profile.model == MODEL_10IOA08
     assert coordinator.device.profile.family.key == mock_entry.data[CONF_FAMILY]
+
+
+async def test_message_spacing_is_passed_to_the_device(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, patched_unit: MockModbusUnit
+) -> None:
+    """A configured pause reaches the transport unit."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=mock_entry.title,
+        data={**mock_entry.data, CONF_MESSAGE_SPACING_MS: 100},
+        unique_id=mock_entry.unique_id,
+    )
+
+    await _load(hass, entry)
+
+    assert patched_unit.message_spacing == 0.1
+
+
+async def test_an_old_entry_gets_no_message_spacing(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, patched_unit: MockModbusUnit
+) -> None:
+    """An entry created before the field existed loads with a zero pause."""
+    await _load(hass, mock_entry)
+
+    assert patched_unit.message_spacing == 0
 
 
 async def test_a_silent_module_retries_later(

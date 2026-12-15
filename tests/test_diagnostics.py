@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from conftest import make_family, make_profile
 from custom_components.eletechsup.const import (
     CONF_BAUDRATE,
     CONF_FAMILY,
+    CONF_MESSAGE_SPACING_MS,
     CONF_MODEL,
     CONF_PARITY,
     CONF_STOPBITS,
@@ -157,3 +159,69 @@ async def test_the_diagnostics_are_snapshotted(
     diagnostics.pop("versions")
 
     assert diagnostics == snapshot
+
+
+async def test_the_firmware_variant_is_reported(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """The fast firmware is detected and its step is in the settings section."""
+    entry = await _setup_serial(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["settings"]["firmware"] == "fast"
+    assert diagnostics["settings"]["return_time_step_ms"] == 1
+    assert diagnostics["settings"]["max_return_time_ms"] == 1000
+
+
+async def test_the_slow_firmware_variant_is_reported(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """The slow firmware has a 40 ms step and is named as such."""
+    original = mock_unit.read_holding_registers
+
+    async def slow_product_read(address: int, count: int) -> list[int]:
+        if address == 0x00F7 and count == 1:
+            await asyncio.sleep(0.120)
+        return await original(address, count)
+
+    mock_unit.read_holding_registers = slow_product_read  # type: ignore[method-assign]
+    entry = await _setup_serial(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["settings"]["firmware"] == "slow"
+    assert diagnostics["settings"]["return_time_step_ms"] == 40
+    assert diagnostics["settings"]["max_return_time_ms"] == 1000
+
+
+async def test_the_firmware_fields_are_absent_before_detection(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """A failed first settings read leaves no guessed firmware variant."""
+    mock_unit.fail_read(0x00F7, ModbusTimeoutError())
+    entry = await _setup_serial(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert "firmware" not in diagnostics["settings"]
+    assert diagnostics["settings"]["return_time_step_ms"] == 1
+
+
+async def test_the_message_spacing_is_reported(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """A configured pause appears in the settings section."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="10IOA08 (/dev/ttyUSB0 #1)",
+        data={**_serial_data(), CONF_MESSAGE_SPACING_MS: 100},
+        unique_id="serial:/dev/ttyUSB0:9600:N:1#1",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["settings"]["message_spacing_ms"] == 100

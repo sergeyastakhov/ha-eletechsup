@@ -75,6 +75,9 @@
       }
     },
     "switch": {
+      "output": {
+        "default": "mdi:electric-switch"
+      },
       "relay": {
         "default": "mdi:electric-switch"
       }

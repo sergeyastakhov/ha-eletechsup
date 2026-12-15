@@ -39,6 +39,7 @@
       'address': 1,
       'auto_report_seconds': 0,
       'baudrate': 9600,
+      'message_spacing_ms': 0,
       'parity': 0,
       'return_time_ms': 0,
     }),

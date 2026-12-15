@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import probatio
 from eletechsup_modbus_library import (
+    MAX_MESSAGE_SPACING_MS,
     DeviceFamily,
     DeviceProfile,
     family_for,
@@ -43,12 +44,14 @@ from .const import (
     CONF_BAUDRATE,
     CONF_CONFIRM,
     CONF_FAMILY,
+    CONF_MESSAGE_SPACING_MS,
     CONF_MODEL,
     CONF_PARITY,
     CONF_STOPBITS,
     CONF_TYPE,
     CONF_UNIT_ID,
     DEFAULT_BAUDRATE,
+    DEFAULT_MESSAGE_SPACING_MS,
     DEFAULT_PARITY,
     DEFAULT_UNIT_ID,
     DOMAIN,
@@ -170,6 +173,9 @@ def _link_fields(transport: Transport, family: DeviceFamily) -> dict[Any, Any]:
         )
     fields[probatio.Required(CONF_UNIT_ID, default=DEFAULT_UNIT_ID)] = _number(
         family.min_address, family.max_address
+    )
+    fields[probatio.Optional(CONF_MESSAGE_SPACING_MS, default=DEFAULT_MESSAGE_SPACING_MS)] = (
+        _number(0, MAX_MESSAGE_SPACING_MS)
     )
     return fields
 
