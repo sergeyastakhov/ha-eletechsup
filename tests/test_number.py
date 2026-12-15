@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -85,8 +84,8 @@ async def test_writing_the_delay_confirms_it(
 ) -> None:
     """The write is followed by a read-back, and the entity shows the result."""
     writes: list[Any] = []
-    mock_unit.on_write(writes.append)
     entity_id = await _enable(hass, loaded_entry)
+    mock_unit.on_write(writes.append)
 
     await _set(hass, entity_id, 50)
 
@@ -100,8 +99,8 @@ async def test_a_value_above_the_limit_is_refused(
 ) -> None:
     """The fast 10IOAXX reads back up to 1000 steps, so the form refuses more."""
     writes: list[Any] = []
-    mock_unit.on_write(writes.append)
     entity_id = await _enable(hass, loaded_entry)
+    mock_unit.on_write(writes.append)
 
     with pytest.raises(ServiceValidationError):
         await _set(hass, entity_id, 1001)
@@ -227,14 +226,14 @@ async def test_a_slow_firmware_sets_a_coarse_step(
     hass: HomeAssistant, mock_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:
     """A slow 10IOAXX counts 40 ms steps, so 100 ms becomes 80 ms."""
-    original = mock_unit.read_holding_registers
+    original = mock_unit.write_register
 
-    async def slow_product_read(address: int, count: int) -> list[int]:
-        if address == 0x00F7 and count == 1:
-            await asyncio.sleep(0.120)
-        return await original(address, count)
+    async def slow_probe(address: int, value: int) -> None:
+        await original(address, value)
+        if address == 0x00FC and value == 26:
+            mock_unit.holding[0x00FC] = 0
 
-    mock_unit.read_holding_registers = slow_product_read  # type: ignore[method-assign]
+    mock_unit.write_register = slow_probe  # type: ignore[method-assign]
     mock_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_entry.entry_id)
     await hass.async_block_till_done()

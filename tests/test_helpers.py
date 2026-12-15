@@ -275,9 +275,9 @@ async def test_the_check_reads_the_settings_window_of_a_family_with_product_id(
     assert product_id == 1008
     assert seen["unit_id"] == 3
     assert [(event.address, event.count) for event in unit.read_events] == [
-        (0x00F7, 1),
-        (0x00F7, 1),
-        (0x00F7, 1),
+        (0x00FC, 1),
+        (0x00FC, 1),
+        (0x00FC, 1),
         (0x00F7, 9),
     ]
 

@@ -188,14 +188,14 @@ async def test_the_slow_firmware_variant_is_reported(
     hass: HomeAssistant, mock_unit: MockModbusUnit
 ) -> None:
     """The slow firmware has a 40 ms step and is named as such."""
-    original = mock_unit.read_holding_registers
+    original = mock_unit.write_register
 
-    async def slow_product_read(address: int, count: int) -> list[int]:
-        if address == 0x00F7 and count == 1:
-            await asyncio.sleep(0.120)
-        return await original(address, count)
+    async def slow_probe(address: int, value: int) -> None:
+        await original(address, value)
+        if address == 0x00FC and value == 26:
+            mock_unit.holding[0x00FC] = 0
 
-    mock_unit.read_holding_registers = slow_product_read  # type: ignore[method-assign]
+    mock_unit.write_register = slow_probe  # type: ignore[method-assign]
     entry = await _setup_serial(hass)
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
@@ -211,7 +211,7 @@ async def test_the_firmware_fields_are_absent_before_detection(
     hass: HomeAssistant, mock_unit: MockModbusUnit
 ) -> None:
     """A failed first settings read leaves no guessed firmware variant."""
-    mock_unit.fail_read(0x00F7, ModbusTimeoutError())
+    mock_unit.fail_read(0x00FC, ModbusTimeoutError())
     entry = await _setup_serial(hass)
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
@@ -247,3 +247,38 @@ async def test_the_message_spacing_is_reported(
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["settings"]["message_spacing_ms"] == 100
+
+
+async def test_a_fast_module_stays_fast_with_a_pause_and_slow_transport(
+    hass: HomeAssistant, mock_unit: MockModbusUnit
+) -> None:
+    """Detection does not time the answer, so a pause and a slow link cannot fake slow."""
+    original = mock_unit.read_holding_registers
+
+    async def delayed(address: int, count: int) -> list[int]:
+        await asyncio.sleep(0.1)
+        return await original(address, count)
+
+    mock_unit.read_holding_registers = delayed  # type: ignore[method-assign]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="10IOA08 (/dev/ttyUSB0 #1)",
+        data={**_serial_data(), CONF_MESSAGE_SPACING_MS: 100},
+        unique_id="serial:/dev/ttyUSB0:9600:N:1#1",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["state"]["firmware"] == "fast"
+    assert diagnostics["settings"]["message_spacing_ms"] == 100
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_firmware_variant")
+    assert entity_id is not None
+    registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == "fast"

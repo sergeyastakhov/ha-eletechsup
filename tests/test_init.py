@@ -65,9 +65,9 @@ async def test_setup_reads_the_state_and_the_settings(
     assert [(event.address, event.count) for event in patched_unit.read_events] == [
         (0x0080, 1),
         (0x0090, 1),
-        (0x00F7, 1),
-        (0x00F7, 1),
-        (0x00F7, 1),
+        (0x00FC, 1),
+        (0x00FC, 1),
+        (0x00FC, 1),
         (SETTINGS_BLOCK, 9),
     ]
 
