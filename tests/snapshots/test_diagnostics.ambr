@@ -34,19 +34,19 @@
       'address': 1,
       'auto_report_seconds': 0,
       'baudrate': 9600,
-      'firmware': 'fast',
-      'max_return_time_ms': 1000,
-      'max_return_time_steps': 1000,
       'message_spacing_ms': 0,
       'parity': 0,
       'product_id': 1008,
       'relation': 0,
       'return_time_ms': 0,
-      'return_time_step_ms': 1,
     }),
     'state': dict({
+      'firmware': 'fast',
       'inputs_mask': 0,
+      'max_return_time_ms': 1000,
+      'max_return_time_steps': 1000,
       'outputs_mask': 0,
+      'return_time_step_ms': 1,
     }),
   })
 # ---

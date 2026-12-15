@@ -94,6 +94,28 @@ async def test_no_diagnostics_without_the_settings_block(
     ] == []
 
 
+async def test_the_firmware_variant_is_a_disabled_diagnostic_sensor(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry
+) -> None:
+    """The detected firmware variant is present but disabled until the user enables it."""
+    registry = er.async_get(hass)
+    entity_id = _entity_id(hass, loaded_entry, "firmware_variant")
+    record = registry.async_get(entity_id)
+    assert record is not None
+    assert record.entity_category == "diagnostic"
+    assert record.disabled_by is not None
+    assert (
+        registry.async_get_entity_id("sensor", DOMAIN, f"{loaded_entry.entry_id}_command_set")
+        is None
+    )
+
+    registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(loaded_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == "fast"
+
+
 async def test_a_value_arrives_with_the_next_settings_read(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, mock_unit: MockModbusUnit
 ) -> None:

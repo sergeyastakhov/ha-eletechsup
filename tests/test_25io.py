@@ -194,7 +194,7 @@ async def test_the_command_set_is_detected_once(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     assert [event for event in unit.read_events if event.register_type == "coil"] == probe_reads
-    assert entry.runtime_data.device.digital.command_set == "commands"
+    assert entry.runtime_data.device.digital.command_set == "default"
 
 
 async def test_a_probe_timeout_is_not_taken_for_a_command_set(hass: HomeAssistant) -> None:
@@ -266,17 +266,48 @@ async def test_a_command_action_writes_a_command_in_the_command_set(
 
 
 @pytest.mark.parametrize(
+    ("detected", "expected"),
+    [
+        pytest.param("default", "default", id="default"),
+        pytest.param("m0_shorted", "m0_shorted", id="m0-shorted"),
+    ],
+)
+async def test_the_command_set_sensor_is_diagnostic_and_disabled(
+    hass: HomeAssistant, detected: str, expected: str
+) -> None:
+    """The detected set is a disabled diagnostic sensor showing the official value."""
+    unit = _command_set_unit() if detected == "default" else _unit()
+    entry = await _setup(hass, _entry(), unit)
+    registry = er.async_get(hass)
+    entity_id = _entity_id(hass, entry, "sensor", "command_set")
+    record = registry.async_get(entity_id)
+    assert record is not None
+    assert record.entity_category == "diagnostic"
+    assert record.disabled_by is not None
+    assert (
+        registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_firmware_variant") is None
+    )
+
+    registry.async_update_entity(entity_id, disabled_by=None)
+    with patch(SETUP_UNIT, return_value=unit):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == expected
+
+
+@pytest.mark.parametrize(
     ("command_set", "expected"),
     [
-        pytest.param("commands", "commands", id="commands"),
-        pytest.param("coils", "coils", id="coils"),
+        pytest.param("default", "default", id="default"),
+        pytest.param("m0_shorted", "m0_shorted", id="m0-shorted"),
     ],
 )
 async def test_diagnostics_shows_the_command_set(
     hass: HomeAssistant, command_set: str, expected: str
 ) -> None:
     """Diagnostics names the set the library detected, without asking the device again."""
-    unit = _command_set_unit() if command_set == "commands" else _unit()
+    unit = _command_set_unit() if command_set == "default" else _unit()
     entry = await _setup(hass, _entry(), unit)
 
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)

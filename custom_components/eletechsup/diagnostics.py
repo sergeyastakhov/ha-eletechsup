@@ -82,10 +82,20 @@ async def async_get_config_entry_diagnostics(
     settings = device.settings
     assert settings is not None  # noqa: S101 - every offered family builds one
     digital = device.digital
+    settings_values = _without_none(_settings_values(settings))
+    # These come from probing the firmware, not from a settings register.
+    firmware = settings_values.pop("firmware", None)
+    return_time_step_ms = settings_values.pop("return_time_step_ms", None)
+    max_return_time_steps = settings_values.pop("max_return_time_steps", None)
+    max_return_time_ms = settings_values.pop("max_return_time_ms", None)
     state = _without_none(
         {
             "outputs_mask": None if digital is None else digital.outputs_mask,
             "inputs_mask": None if digital is None else digital.inputs_mask,
+            "firmware": firmware,
+            "return_time_step_ms": return_time_step_ms,
+            "max_return_time_steps": max_return_time_steps,
+            "max_return_time_ms": max_return_time_ms,
             "command_set": None if digital is None else getattr(digital, "command_set", None),
         }
     )
@@ -99,7 +109,7 @@ async def async_get_config_entry_diagnostics(
             "integration": integration.version,
             "library": library_version,
         },
-        "settings": _without_none(_settings_values(settings)),
+        "settings": settings_values,
         "state": state,
         "last_error": coordinator.last_error,
     }

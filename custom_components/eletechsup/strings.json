@@ -200,10 +200,24 @@
       "baudrate": {
         "name": "Baud rate"
       },
-      "bus_address": {
-        "name": "Bus address"
-      },
-      "parity": {
+  "bus_address": {
+    "name": "Bus address"
+  },
+  "command_set": {
+    "name": "Command set",
+    "state": {
+      "default": "Default",
+      "m0_shorted": "M0 Shorted"
+    }
+  },
+  "firmware_variant": {
+    "name": "Firmware variant",
+    "state": {
+      "fast": "Fast",
+      "slow": "Slow"
+    }
+  },
+  "parity": {
         "name": "Parity",
         "state": {
           "none": "None",

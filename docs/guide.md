@@ -41,10 +41,11 @@ same, so the integration works with the base model name.
 | 25IOC32 (documented) | 32 | 32 field outputs | 2532 |
 
 25IO switches field-effect outputs rather than relays, so its switches are named **Output N**; the
-outputs have two command sets selected by the M0 jumper on the board, and the integration detects the
-active set on the first poll. The output and input masks occupy two registers each, with one bit per
-channel. 25IOA08 NPN was checked on a live module; 25IOB16 and 25IOC32 and the PNP builds come from
-the manufacturer's documentation.
+outputs have two command sets selected by the M0 jumper on the board — **Default** (M0 open) and
+**M0 Shorted** (M0 closed) — and the integration detects the active set on the first poll and shows
+it in the disabled-by-default **Command set** diagnostic sensor. The output and input masks occupy
+two registers each, with one bit per channel. 25IOA08 NPN was checked on a live module; 25IOB16 and
+25IOC32 and the PNP builds come from the manufacturer's documentation.
 
 ### RYR
 
@@ -210,7 +211,7 @@ you get, and the number comes from the profile, not from the name.
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.17.1`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.18.0`, installed automatically from PyPI.
 
 The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
 PTA9B01 families have no parity register at all, so their link is fixed at 8N1.
@@ -280,7 +281,7 @@ settings block and asks which of the four relay boards is on the desk.
 |---|---|---|
 | **Frequency P1 …**, **Duty cycle P1 …** | `number`, hertz and percent | PWM8A04 only; both are operational controls, so neither carries a category and both are enabled. Zero hertz holds the channel low, which is how a channel is switched off; the limits come from the profile |
 | **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
-| **Output 1 … N** | `switch`, one per field output | 25IO only; `device_class: switch`; a write follows the detected command set (command registers or coils), and the state comes from the corresponding output mask |
+| **Output 1 … N** | `switch`, one per field output | 25IO only; `device_class: switch`; a write follows the detected command set (**Default** command registers or **M0 Shorted** coils), and the state comes from the corresponding output mask |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
 | **Input-output relation** | `select`, six modes | configuration; the only setting changed without a laptop |
 | **Answer delay** | `number`, milliseconds | configuration, **disabled by default**; the step comes from the family, and on 10IOAXX from the detected firmware: 1 ms on the fast firmware, 40 ms on the slow one, up to 1000 ms on both; 40 ms up to 1000 ms on RYR, R4D7G04, N4AIA and N43VD04 |
@@ -295,6 +296,7 @@ settings block and asks which of the four relay boards is on the desk.
 | **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
 | **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
 | **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers, N4VIA02 and N4AIA report one, and N4VIA02 has no Product ID sensor. N43VD04 reports address and speed only: it has no Product ID, parity or auto-report. RYR reports address, speed and parity only: it has no Product ID or auto-report |
+| **Firmware variant**, **Command set** | `sensor`, enum | diagnostics, **disabled by default**: the detected firmware variant (`fast`/`slow`) of 10IOAXX and the detected command set (`default`/`m0_shorted`, shown as **Default**/**M0 Shorted**) of 25IO; unknown until the first detection |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
 from the entry and its channel, so renaming the device or changing the address keeps history intact.
@@ -516,8 +518,9 @@ Diagnostics: **Download diagnostics** on the device card, or **Settings → Devi
 → ⋮ → Download diagnostics**. The file carries the entry data with the serial port path replaced by
 `**REDACTED**`, the family, model and profile, the settings the module reports, the state masks, the raw
 registers of every block the family has, and the last exchange error; it is produced even when the
-module is silent. For 10IOAXX it also names the detected firmware variant and its answer-delay step;
-for 25IO it names the detected command set and the configured pause between frames.
+module is silent. Detected features live in `state`: for 10IOAXX the firmware variant and its
+answer-delay step, for 25IO the command set (`default`/`m0_shorted`). The configured pause between
+frames stays in `settings`.
 
 ## Development
 

@@ -20,8 +20,8 @@ several modules on one line share a single connection.
 - **Actions for output commands.** `eletechsup.send_digital_output_command` sends on, off, toggle,
   interlock, momentary, delayed and all-on/all-off commands where the family has command registers.
 - **Diagnostics and repairs.** The diagnostics file redacts the serial port and carries the detected
-  firmware variant or command set; repairs cover enabled auto-report, a link mismatch, an unknown model
-  and a moved bus address.
+  firmware variant or command set; both are also diagnostic sensors, disabled by default. Repairs
+  cover enabled auto-report, a link mismatch, an unknown model and a moved bus address.
 - **Local polling through `modbus`.** One connection is shared by all modules on the line, so an entry
   does not own a port or a socket.
 
@@ -35,7 +35,7 @@ documented-only details are in the [user guide](docs/guide.md).
 | Photo | Family | What it gives you |
 |---|---|---|
 | [![10IOAXX modules](docs/images/10ioaxx.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/10ioaxx/images/family-10ioaxx.webp) | **10IOAXX** | 1, 2, 4, 8 or 12 opto-isolated inputs with the same number of relays. Switches and binary sensors, the input-output relation select, the answer delay and diagnostics. The fast and slow firmware variants are both supported; the library detects which one is on the bus. |
-| [![25IO modules](docs/images/25io.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/25io/images/family-25io.webp) | **25IO** | 8, 16 or 32 inputs with the same number of field-effect outputs. The outputs are switches named Output, the inputs are binary sensors; relation, auto-report and delay are available. The command set selected by the M0 jumper is detected on the first poll. |
+| [![25IO modules](docs/images/25io.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/25io/images/family-25io.webp) | **25IO** | 8, 16 or 32 inputs with the same number of field-effect outputs. The outputs are switches named Output, the inputs are binary sensors; relation, auto-report and delay are available. The command set selected by the M0 jumper — **Default** or **M0 Shorted** — is detected on the first poll. |
 | [![RYR relay modules](docs/images/ryr.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/ryr/images/ryr-family.png) | **RYR** | 4, 8, 16 or 32 relays without inputs. Switches, the answer delay and the command action; the address and speed are DIP switches and are not written from Home Assistant. |
 | [![R4D7G04 module](docs/images/r4d7g04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/r4d7g04/images/R4D7G04.webp) | **R4D7G04** | 4 relays, 2 discrete inputs and 3 analog inputs (current 0–20 mA, voltage 0–10 V and 0–24 V). Relays, binary sensors, analog sensors and corrections, two separate auto-report periods and the input-output relation. |
 
@@ -72,7 +72,7 @@ The integration is distributed through the
 [Marketplace](https://www.home-assistant.io/integrations/marketplace): add the repository
 `https://github.com/sergeyastakhov/ha-eletechsup`, install **Eletechsup**, and restart Home Assistant.
 It needs Home Assistant 2026.10.4 or newer and the `modbus` integration;
-`eletechsup-modbus-library==0.17.1` is installed automatically.
+`eletechsup-modbus-library==0.18.0` is installed automatically.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=eletechsup)
 

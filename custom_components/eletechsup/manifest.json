@@ -27,7 +27,7 @@
   ],
   "quality_scale": "bronze",
   "requirements": [
-    "eletechsup-modbus-library==0.17.1"
+    "eletechsup-modbus-library==0.18.0"
   ],
-  "version": "0.8.0"
+  "version": "0.8.1"
 }

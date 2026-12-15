@@ -200,10 +200,24 @@
       "baudrate": {
         "name": "Скорость обмена"
       },
-      "bus_address": {
-        "name": "Адрес на шине"
-      },
-      "parity": {
+  "bus_address": {
+    "name": "Адрес на шине"
+  },
+  "command_set": {
+    "name": "Набор команд",
+    "state": {
+      "default": "Default",
+      "m0_shorted": "M0 Shorted"
+    }
+  },
+  "firmware_variant": {
+    "name": "Вариант прошивки",
+    "state": {
+      "fast": "Быстрая",
+      "slow": "Медленная"
+    }
+  },
+  "parity": {
         "name": "Чётность",
         "state": {
           "none": "Нет",

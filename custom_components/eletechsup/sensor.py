@@ -11,6 +11,11 @@ from eletechsup_modbus_library import (
     DualAutoReportSettingsBlock,
     TemperatureUnit,
 )
+from eletechsup_modbus_library.families.family_10ioaxx import IOAXXSettingsBlock
+from eletechsup_modbus_library.families.family_25io import (
+    CommandSet,
+    DualCommandSetDigitalBlock,
+)
 from eletechsup_modbus_library.families.family_pt21a01 import PT21A01SettingsBlock
 from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
 from homeassistant.components.sensor import (
@@ -127,6 +132,24 @@ AUTO_REPORT_DI = EletechsupSensorDescription(
     native_unit_of_measurement=UnitOfTime.SECONDS,
 )
 
+FIRMWARE_VARIANT = EletechsupSensorDescription(
+    key="firmware_variant",
+    translation_key="firmware_variant",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    entity_registry_enabled_default=False,
+    device_class=SensorDeviceClass.ENUM,
+    options=["fast", "slow"],
+)
+
+COMMAND_SET = EletechsupSensorDescription(
+    key="command_set",
+    translation_key="command_set",
+    entity_category=EntityCategory.DIAGNOSTIC,
+    entity_registry_enabled_default=False,
+    device_class=SensorDeviceClass.ENUM,
+    options=[item.value for item in CommandSet],
+)
+
 
 def _diagnostics(
     settings: SettingsBlock, family: DeviceFamily
@@ -168,6 +191,13 @@ async def async_setup_entry(
             EletechsupDiagnostic(coordinator, description, read)
             for description, read in _diagnostics(settings, coordinator.device.profile.family)
         )
+        if isinstance(settings, IOAXXSettingsBlock):
+            entities.append(
+                EletechsupDiagnostic(coordinator, FIRMWARE_VARIANT, lambda: settings.firmware)
+            )
+    digital = coordinator.device.digital
+    if isinstance(digital, DualCommandSetDigitalBlock):
+        entities.append(EletechsupDiagnostic(coordinator, COMMAND_SET, lambda: digital.command_set))
     analog = coordinator.device.analog
     if analog is not None:
         entities.extend(
@@ -179,10 +209,11 @@ async def async_setup_entry(
 
 
 class EletechsupDiagnostic(EletechsupEntity, SensorEntity):
-    """One value the module reports about itself.
+    """One value the module reports or the integration detects about it.
 
-    The values come from the settings block the poll reads, so a value the module
-    does not report stays unknown instead of being guessed from the entry.
+    The values come from the polled blocks, so a value the module does not report
+    and a variant that has not been detected stay unknown instead of being guessed
+    from the entry.
     """
 
     entity_description: EletechsupSensorDescription

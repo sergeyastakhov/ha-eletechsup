@@ -52,10 +52,16 @@
       "baudrate": {
         "default": "mdi:information"
       },
-      "bus_address": {
-        "default": "mdi:information"
-      },
-      "parity": {
+  "bus_address": {
+    "default": "mdi:information"
+  },
+  "command_set": {
+    "default": "mdi:information"
+  },
+  "firmware_variant": {
+    "default": "mdi:information"
+  },
+  "parity": {
         "default": "mdi:information"
       },
       "product_id": {
