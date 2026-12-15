@@ -9,7 +9,7 @@ from unittest.mock import patch
 from eletechsup_modbus_library import FAMILY_10IOAXX
 from homeassistant.const import CONF_DEVICE, STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
-from modbus_connection import ModbusTimeoutError
+from modbus_connection import ModbusProtocolError, ModbusTimeoutError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from conftest import make_family, make_profile
@@ -194,6 +194,7 @@ async def test_the_slow_firmware_variant_is_reported(
         await original(address, value)
         if address == 0x00FC and value == 26:
             mock_unit.holding[0x00FC] = 0
+            raise ModbusProtocolError("Expected response to match request")
 
     mock_unit.write_register = slow_probe  # type: ignore[method-assign]
     entry = await _setup_serial(hass)
@@ -205,6 +206,8 @@ async def test_the_slow_firmware_variant_is_reported(
     assert diagnostics["state"]["max_return_time_steps"] == 25
     assert diagnostics["state"]["max_return_time_ms"] == 1000
     assert "firmware" not in diagnostics["settings"]
+    assert diagnostics["settings"]["product_id"] == 1008
+    assert "last_error" not in diagnostics
 
 
 async def test_the_firmware_fields_are_absent_before_detection(

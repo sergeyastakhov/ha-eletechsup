@@ -10,7 +10,7 @@ from eletechsup_modbus_library import Blocks, SettingsBlock
 from eletechsup_modbus_library.families.family_10ioaxx.components import IOAXXSettings
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from modbus_connection import ModbusTimeoutError
+from modbus_connection import ModbusProtocolError, ModbusTimeoutError
 
 from conftest import make_family, make_profile
 from custom_components.eletechsup.const import DOMAIN
@@ -232,6 +232,7 @@ async def test_a_slow_firmware_sets_a_coarse_step(
         await original(address, value)
         if address == 0x00FC and value == 26:
             mock_unit.holding[0x00FC] = 0
+            raise ModbusProtocolError("Expected response to match request")
 
     mock_unit.write_register = slow_probe  # type: ignore[method-assign]
     mock_entry.add_to_hass(hass)

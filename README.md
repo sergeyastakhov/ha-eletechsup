@@ -72,7 +72,7 @@ The integration is distributed through the
 [Marketplace](https://www.home-assistant.io/integrations/marketplace): add the repository
 `https://github.com/sergeyastakhov/ha-eletechsup`, install **Eletechsup**, and restart Home Assistant.
 It needs Home Assistant 2026.10.4 or newer and the `modbus` integration;
-`eletechsup-modbus-library==0.18.1` is installed automatically.
+`eletechsup-modbus-library==0.18.2` is installed automatically.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=eletechsup)
 
