@@ -174,28 +174,9 @@ async def test_a_family_with_a_coarser_step_scales_the_bounds(
             await _set(hass, entity_id, 1040)
         assert writes == []
 
-        with pytest.raises(HomeAssistantError) as error:
-            await _set(hass, entity_id, 210)
-        assert error.value.translation_key == "invalid_step"
-        assert error.value.translation_placeholders == {"step": "40"}
-
-
-async def test_a_value_between_the_family_steps_is_refused(
-    hass: HomeAssistant,
-    loaded_entry: MockConfigEntry,
-) -> None:
-    """A value the register cannot express is reported as a step problem."""
-    entity_id = await _enable(hass, loaded_entry)
-    device = loaded_entry.runtime_data.device
-
-    with (
-        patch.object(device.settings, "set_return_time", side_effect=ValueError("multiple of 1")),
-        pytest.raises(HomeAssistantError) as error,
-    ):
         await _set(hass, entity_id, 210)
-
-    assert error.value.translation_key == "invalid_step"
-    assert error.value.translation_placeholders == {"step": "1"}
+        assert [(event.address, event.values) for event in writes] == [(RETURN_TIME_REGISTER, [5])]
+        assert hass.states.get(entity_id).state == "200.0"
 
 
 async def test_no_delay_without_a_settings_block(
@@ -211,6 +192,23 @@ async def test_no_delay_without_a_settings_block(
         "custom_components.eletechsup.profile_for_model_in_family",
         return_value=without_block,
     ):
+        assert await hass.config_entries.async_setup(mock_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "number", DOMAIN, f"{mock_entry.entry_id}_return_time"
+        )
+        is None
+    )
+
+
+async def test_the_delay_entity_requires_a_public_setting_description(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The entity is created from writable_fields(), not from a family flag."""
+    mock_entry.add_to_hass(hass)
+    with patch.object(SettingsBlock, "writable_fields", return_value=()):
         assert await hass.config_entries.async_setup(mock_entry.entry_id)
         await hass.async_block_till_done()
 

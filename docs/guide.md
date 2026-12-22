@@ -211,7 +211,7 @@ you get, and the number comes from the profile, not from the name.
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.18.2`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.19.0`, installed automatically from PyPI.
 
 The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
 PTA9B01 families have no parity register at all, so their link is fixed at 8N1.

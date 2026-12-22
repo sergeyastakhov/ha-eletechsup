@@ -6,9 +6,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from eletechsup_modbus_library import (
-    profiles_for_family,
-)
+from eletechsup_modbus_library import SettingsBlock, profiles_for_family
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
@@ -18,7 +16,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
@@ -370,7 +368,10 @@ async def test_ptdnc04_restart_timeout_number(
     registry.async_update_entity(timeout, disabled_by=None)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(timeout).state == "0.0"
+    state = hass.states.get(timeout)
+    assert state.state == "0.0"
+    assert (state.attributes["min"], state.attributes["max"]) == (0, 65535)
+    assert (state.attributes["step"], state.attributes["unit_of_measurement"]) == (1, "s")
 
     await hass.services.async_call(
         "number",
@@ -389,6 +390,46 @@ async def test_ptdnc04_restart_timeout_number(
     )
     assert ptdnc04_unit.holding[TIMEOUT_REGISTER] == 0
     assert hass.states.get(timeout).state == "0.0"
+
+
+async def test_the_timeout_entity_requires_a_public_setting_description(
+    hass: HomeAssistant, ptdnc04_unit: MockModbusUnit
+) -> None:
+    """The restart timeout follows the timeout field in writable_fields()."""
+    entry = _entry(PTDNC04, PTDNC04_MODEL)
+    with patch.object(SettingsBlock, "writable_fields", return_value=()):
+        entry = await _load(hass, entry, ptdnc04_unit)
+
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "number", DOMAIN, f"{entry.entry_id}_restart_timeout"
+        )
+        is None
+    )
+
+
+async def test_a_timeout_above_the_limit_is_refused(
+    hass: HomeAssistant, ptdnc04_unit: MockModbusUnit
+) -> None:
+    """The timeout form refuses the first value above the SettingSpec maximum."""
+    entry = await _load(hass, _entry(PTDNC04, PTDNC04_MODEL), ptdnc04_unit)
+    timeout = _entity_id(hass, entry, "number", "restart_timeout")
+    registry = er.async_get(hass)
+    registry.async_update_entity(timeout, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    writes: list[Any] = []
+    ptdnc04_unit.on_write(writes.append)
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": timeout, "value": 65536},
+            blocking=True,
+        )
+
+    assert writes == []
 
 
 async def test_pta9b01_has_only_the_entities_its_profile_declares(

@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, cast
 
-from eletechsup_modbus_library import EletechsupError
-from eletechsup_modbus_library.families.family_10ioaxx import IOAXXSettingsBlock
-from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
+from eletechsup_modbus_library import EletechsupError, SettingSpec
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency, UnitOfTime
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency
 from modbus_connection import ModbusError
 
-from .const import DOMAIN
 from .coordinator import write_error
 from .entity import EletechsupEntity
 
@@ -27,6 +23,24 @@ if TYPE_CHECKING:
 PARALLEL_UPDATES = 0
 
 
+class _WritableSettings(Protocol):
+    """Settings surface needed to describe a numeric setting."""
+
+    def writable_fields(self) -> tuple[SettingSpec, ...]:
+        """Return the public numeric setting descriptions."""
+
+
+class _TimeoutSettings(_WritableSettings, Protocol):
+    """Settings surface of the module that owns the restart timeout."""
+
+    @property
+    def timeout(self) -> int | None:
+        """The last known restart timeout in seconds."""
+
+    async def set_timeout(self, seconds: int) -> None:
+        """Write and confirm the restart timeout."""
+
+
 async def async_setup_entry(
     hass: HomeAssistant,  # noqa: ARG001
     entry: EletechsupConfigEntry,
@@ -39,11 +53,12 @@ async def async_setup_entry(
     if settings is None:
         return
     family = device.profile.family
+    fields = {spec.name: spec for spec in settings.writable_fields()}
     entities: list[NumberEntity] = []
-    if family.has_return_time:
+    if "return_time" in fields:
         entities.append(EletechsupReturnTime(coordinator, settings))
-    if isinstance(settings, PTDNC04SettingsBlock):
-        entities.append(EletechsupRestartTimeout(coordinator, settings))
+    if "timeout" in fields:
+        entities.append(EletechsupRestartTimeout(coordinator, cast("_TimeoutSettings", settings)))
     pwm = device.pwm
     if pwm is not None:
         entities.extend(EletechsupPwmFrequency(coordinator, channel) for channel in pwm.outputs)
@@ -54,14 +69,19 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
+def _setting_spec(settings: _WritableSettings, name: str) -> SettingSpec:
+    """Return the current public description of one numeric setting."""
+    return next(spec for spec in settings.writable_fields() if spec.name == name)
+
+
 class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     """The answer delay of the module, in milliseconds.
 
     The register counts steps, not milliseconds: a step is one millisecond on
     10IOAXX with the fast firmware and 40 ms with the slow one, and 40 ms on the
-    families that measure in tens. Both the increment and the upper bound come
-    from the family, and on 10IOAXX from the firmware variant found by the
-    settings block; the entity still shows the delay in milliseconds.
+    families that measure in tens. The increment and bounds come from the
+    current `SettingSpec` of the settings block, so on 10IOAXX they follow the
+    firmware variant; the entity still shows the delay in milliseconds.
 
     Disabled by default: it matters to the few who fight a long line, and on some
     modules the register is read-only, so writing it fails honestly instead of
@@ -72,8 +92,6 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
     _attr_device_class = NumberDeviceClass.DURATION
-    _attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
-    _attr_native_min_value = 0
     _attr_mode = NumberMode.BOX
 
     def __init__(self, coordinator: EletechsupCoordinator, settings: SettingsBlock) -> None:
@@ -81,23 +99,29 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
         super().__init__(coordinator, "return_time")
         self._settings = settings
 
-    def _limits(self) -> tuple[int, int]:
-        """The delay step and upper bound in milliseconds, for this firmware."""
-        if isinstance(self._settings, IOAXXSettingsBlock):
-            return self._settings.return_time_step_ms, self._settings.max_return_time_ms
-        family = self.coordinator.device.profile.family
-        step = family.bus_delay_step_ms
-        return step, family.max_return_time_steps * step
+    def _spec(self) -> SettingSpec:
+        """The current delay description, which may change after firmware detection."""
+        return _setting_spec(self._settings, "return_time")
+
+    @property
+    def native_min_value(self) -> float:
+        """The lower bound in milliseconds."""
+        return float(self._spec().minimum)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """The unit declared by the setting description."""
+        return self._spec().unit
 
     @property
     def native_step(self) -> float | None:
         """The step of the detected firmware, or of the family."""
-        return float(self._limits()[0])
+        return float(self._spec().step)
 
     @property
     def native_max_value(self) -> float:
         """The upper bound in milliseconds."""
-        return float(self._limits()[1])
+        return float(self._spec().maximum)
 
     @property
     def native_value(self) -> float | None:
@@ -109,15 +133,6 @@ class EletechsupReturnTime(EletechsupEntity, NumberEntity):
         """Write the delay; the library converts the family's steps."""
         try:
             await self._settings.set_return_time(round(value))
-        except ValueError as err:
-            step = self._limits()[0]
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="invalid_step",
-                translation_placeholders={
-                    "step": str(step),
-                },
-            ) from err
         except (ModbusError, EletechsupError) as err:
             raise write_error(err) from err
         self.coordinator.async_set_updated_data(None)
@@ -135,16 +150,36 @@ class EletechsupRestartTimeout(EletechsupEntity, NumberEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
     _attr_device_class = NumberDeviceClass.DURATION
-    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
-    _attr_native_min_value = 0
-    _attr_native_max_value = 0xFFFF
-    _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator, settings: PTDNC04SettingsBlock) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, settings: _TimeoutSettings) -> None:
         """Bind the entity to the settings block of the module."""
         super().__init__(coordinator, "restart_timeout")
         self._settings = settings
+
+    def _spec(self) -> SettingSpec:
+        """The description of the restart timeout."""
+        return _setting_spec(self._settings, "timeout")
+
+    @property
+    def native_min_value(self) -> float:
+        """The lower bound in seconds."""
+        return float(self._spec().minimum)
+
+    @property
+    def native_max_value(self) -> float:
+        """The upper bound in seconds."""
+        return float(self._spec().maximum)
+
+    @property
+    def native_step(self) -> float | None:
+        """The step in seconds."""
+        return float(self._spec().step)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """The unit declared by the setting description."""
+        return self._spec().unit
 
     @property
     def native_value(self) -> float | None:
