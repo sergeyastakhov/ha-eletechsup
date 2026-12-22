@@ -32,3 +32,8 @@ def test_the_harness_pin_is_the_installed_version() -> None:
     assert _pinned("pytest-homeassistant-custom-component") == version(
         "pytest-homeassistant-custom-component"
     )
+
+
+def test_the_habluetooth_pin_is_the_installed_version() -> None:
+    """The harness needs the recover_adapter attribute from its pinned Bluetooth stack."""
+    assert _pinned("habluetooth") == version("habluetooth")
