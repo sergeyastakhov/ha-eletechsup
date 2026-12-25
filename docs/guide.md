@@ -1,3 +1,5 @@
+[English](guide.md) | [Русский](guide.ru.md)
+
 # Eletechsup — user guide
 
 This is the detailed guide for the integration; the README gives the overview and the supported families.

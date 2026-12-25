@@ -1,3 +1,5 @@
+[English](README.md) | [Русский](README.ru.md)
+
 # Eletechsup RS485 Modules
 
 Home Assistant integration for Eletechsup modules on one RS485 line, reached over Modbus RTU directly
