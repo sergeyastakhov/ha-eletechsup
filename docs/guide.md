@@ -6,7 +6,7 @@ This is the detailed guide for the integration; the README gives the overview an
 
 ## Supported devices
 
-The wizard offers twelve families. Each block below covers one family with its photograph, the
+The wizard offers thirteen families. Each block below covers one family with its photograph, the
 models the integration offers and what the family does. Families whose models come only from the
 manufacturer's documentation are marked as such.
 
@@ -192,9 +192,23 @@ PWM8A04 creates two numbers per channel, frequency and duty cycle, plus the answ
 do not survive a power cycle; the module starts at 1000 Hz and 50 % on every channel, and the
 integration shows what it reads instead of writing the old values back.
 
+### N4DAC02
+
+[![N4DAC02 module](images/n4dac02.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4dac02/images/n4dac02-board.webp)
+
+| Model | Voltage outputs | Accepted setpoints | Product ID |
+|---|---|---|---|
+| N4DAC02 | 2 | O1 0.05–5.40 V, O2 0.10–10.25 V | — |
+
+N4DAC02 creates two voltage setpoint numbers in volts with `device_class: voltage` and a 0.01 V
+scale, plus two disabled-by-default configuration numbers for the output coefficients. Setpoints and
+coefficients are stored in the device and survive a power cycle. The voltage numbers show the stored
+setpoint, not a measured output: the module has no register for the actual output voltage, which
+depends on the coefficient, the load and the supply.
+
 ### Model notes
 
-R4D7G04, N4VIA02 and the PT100 readers have no Product ID register, so their model is confirmed in
+R4D7G04, N4VIA02, N4DAC02 and the PT100 readers have no Product ID register, so their model is confirmed in
 the wizard instead of being read from the device; where the family declares only one model the step
 is skipped.
 
@@ -213,7 +227,7 @@ you get, and the number comes from the profile, not from the name.
 
 - Home Assistant 2026.10.4 or newer.
 - The `modbus` integration, which owns the connection: this integration never opens a port itself.
-- `eletechsup-modbus-library==0.19.0`, installed automatically from PyPI.
+- `eletechsup-modbus-library==0.20.0`, installed automatically from PyPI.
 
 The factory link of every model is 9600 baud, 8 data bits, no parity, one stop bit, address 1. The
 PTA9B01 families have no parity register at all, so their link is fixed at 8N1.
@@ -282,6 +296,8 @@ settings block and asks which of the four relay boards is on the desk.
 | Entity | What it is | Notes |
 |---|---|---|
 | **Frequency P1 …**, **Duty cycle P1 …** | `number`, hertz and percent | PWM8A04 only; both are operational controls, so neither carries a category and both are enabled. Zero hertz holds the channel low, which is how a channel is switched off; the limits come from the profile |
+| **Voltage setpoint O1**, **Voltage setpoint O2** | `number`, volts | N4DAC02 only; operational controls, enabled and without a category; the profile gives 0.05–5.40 V and 0.10–10.25 V with a 0.01 V step, and a write is confirmed by reading the stored word back |
+| **Output coefficient O1**, **Output coefficient O2** | `number`, raw word | N4DAC02 only; configuration, **disabled by default**, `0..65535` with step 1; the value is read separately from the setpoints and a write is confirmed by reading it back |
 | **Relay 1 … N** | `switch`, one per relay | `device_class: switch`; a write goes as a single coil, so it cannot touch another relay. RYR has relays only and no inputs |
 | **Output 1 … N** | `switch`, one per field output | 25IO only; `device_class: switch`; a write follows the detected command set (**Default** command registers or **M0 Shorted** coils), and the state comes from the corresponding output mask |
 | **Input 1 … N** | `binary_sensor`, one per input | no device class: a dry contact does not say what it switches |
@@ -297,7 +313,7 @@ settings block and asks which of the four relay boards is on the desk.
 | **Current I1-/O1-**, **Current I2-/O2-**, **Voltage I1±**, **Voltage I2±** | `sensor`, mA and V | N4VIA02's two channels, all enabled by default; the current limit follows the model (1, 2 or 5 A) |
 | **Temperature**, **Temperature 1 … 4** | `sensor`, °C or °F | one per temperature channel, enabled by default, `device_class: temperature`; carries `nominal_min`, `nominal_max` and `out_of_range` when the profile declares limits |
 | **Resistance**, **Resistance 1 … 4** | `sensor`, Ω | one per temperature channel, **disabled by default**: a calibration and diagnostics value |
-| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers, N4VIA02 and N4AIA report one, and N4VIA02 has no Product ID sensor. N43VD04 reports address and speed only: it has no Product ID, parity or auto-report. RYR reports address, speed and parity only: it has no Product ID or auto-report |
+| **Product ID**, **Bus address**, **Baud rate**, **Parity**, **Auto-report period** | `sensor` | diagnostics; the values the module reports about itself. R4D7G04 reports two periods — **Analog** and **Discrete** auto-report — because it can switch the two streams separately; the temperature readers, N4VIA02 and N4AIA report one, and N4VIA02 has no Product ID sensor. N43VD04 and N4DAC02 report address and speed only: they have no Product ID, parity or auto-report. RYR reports address, speed and parity only: it has no Product ID or auto-report |
 | **Firmware variant**, **Command set** | `sensor`, enum | diagnostics, **disabled by default**: the detected firmware variant (`fast`/`slow`) of 10IOAXX and the detected command set (`default`/`m0_shorted`, shown as **Default**/**M0 Shorted**) of 25IO; unknown until the first detection |
 
 Entities of one entry are grouped under one device named after the entry, and every entity id is built
@@ -420,17 +436,22 @@ no address frame at all.
   every channel, and the integration shows what it reads instead of writing the old values back: set the
   frequency and the duty again after the power comes back. A channel has no on/off entity either —
   frequency 0 is the off state.
+- **N4DAC02 does not measure its output voltage.** Its two numbers are stored setpoints; the output
+  coefficients are separate configuration numbers. The actual voltage on O1/O2 depends on the
+  coefficient, the load and the supply, so it is not exposed as a sensor.
 
 ## Data updates
 
 `local_polling`, owned by the coordinator. Each poll reads the block that proves the module is alive —
-the digital state on a relay module, the analogue block on a reader, which is the whole poll of a PT100
-reader — and the analogue block next to it when the family has both. The settings block is read on the
-first poll and then every 12th poll (about a minute); the readable corrections with every poll, so their
-numbers show what the device stored rather than what was written. Blocks the family does not have are
-simply absent: `device.digital`, `device.analog` and `device.pwm` are `None` there, and no entity of
-that subsystem is created. A settings write is followed by a read-back, so a module that acknowledges a
-write but keeps another value is reported instead of pretending success.
+the digital state on a relay module, the analogue input block on a reader, the PWM block on a PWM
+generator or the analogue output block on N4DAC02 — and the other blocks next to it when the family has
+them. The settings block is read on the first poll and then every 12th poll (about a minute); the
+readable corrections and the N4DAC02 output coefficients are read with every poll, so their numbers
+show what the device stored rather than what was written. Blocks the family does not have are simply
+absent: `device.digital`, `device.analog_inputs`, `device.pwm_outputs` and `device.analog_outputs` are
+`None` there, and no entity of that subsystem is created. A settings write is followed by a read-back,
+so a module that acknowledges a write but keeps another value is reported instead of pretending
+success.
 
 Three failed polls in a row make the entities unavailable with one warning in the log; the first
 successful poll after that logs one line and brings them back. A single lost frame is retried quietly. A
@@ -442,6 +463,12 @@ temperature reader stays loaded and returns its values with the next successful 
 measurement-only family has no digital state, so its analogue poll is the liveness check: one failed
 read hides the sensors, three failed polls in a row mark the entry unavailable, and the first
 successful poll brings both back.
+
+N4DAC02 has no digital or analogue-input block either, so its analogue-output poll is the liveness
+check. One failed setpoint poll hides the voltage and coefficient numbers while the entry stays
+loaded, three in a row mark the entry unavailable, and a successful poll brings them back. A failed
+separate coefficient read does not hide the voltage setpoints or mark the entry unavailable; the
+coefficients show the last confirmed value until the next successful read.
 
 ## Known limitations
 
@@ -485,6 +512,9 @@ successful poll brings both back.
   voltage; the integration shows it as read, with `out_of_range` only when it exceeds the nominal.
 - **N43VD04 needs 8–25 V supply for the full input range.** Below 8 V the upper measurement limit
   shrinks, but the module does not report its supply, so the integration cannot warn about it.
+- **N4DAC02 numbers are setpoints, not measured voltage.** The module has no output-voltage register.
+  A coefficient changes the actual output without changing the setpoint number; load and supply also
+  affect the output, and the integration does not present an estimated value as a measurement.
 - **RYR speed and address are DIP switches.** The bus-settings dialog writes only parity; changing the
   speed or address means changing the switches and then reconfiguring the entry. The connection step
   still needs the speed the switches set.

@@ -4,21 +4,23 @@
 
 Home Assistant integration for Eletechsup modules on one RS485 line, reached over Modbus RTU directly
 or through a Modbus TCP gateway. It turns modules into switches, binary sensors, temperature and analog
-sensors, exposes the settings that change what a module does, sends output commands through an action,
-downloads diagnostics and raises repairs. It never opens the port itself: the connection belongs to
+sensors and writable voltage setpoints, exposes the settings that change what a module does, sends
+output commands through an action, downloads diagnostics and raises repairs. It never opens the port
+itself: the connection belongs to
 Home Assistant's own [Modbus](https://www.home-assistant.io/integrations/modbus/) integration, so
 several modules on one line share a single connection.
 
 ## What it gives you
 
-- **Twelve device families** behind one config flow: discrete inputs and relays, field outputs,
-  analog and voltage measurements, PT100 temperature readers and a PWM generator.
+- **Thirteen device families** behind one config flow: discrete inputs and relays, field outputs,
+  analog and voltage measurements, PT100 temperature readers, a PWM generator and analog voltage
+  outputs.
 - **Entities from the profile.** A model creates exactly the switches, binary sensors, analog and
   temperature sensors, numbers and selects its profile declares; a subsystem the family does not have
   creates no entities.
 - **Settings without a laptop.** The input-output relation, answer delay, auto-report periods,
-  temperature unit, temperature resolution, restart timeout and PWM setpoints are reachable from the
-  device card where the family supports them.
+  temperature unit, temperature resolution, restart timeout, PWM setpoints, analog voltage setpoints
+  and output coefficients are reachable from the device card where the family supports them.
 - **Actions for output commands.** `eletechsup.send_digital_output_command` sends on, off, toggle,
   interlock, momentary, delayed and all-on/all-off commands where the family has command registers.
 - **Diagnostics and repairs.** The diagnostics file redacts the serial port and carries the detected
@@ -64,6 +66,12 @@ documented-only details are in the [user guide](docs/guide.md).
 |---|---|---|
 | [![PWM8A04 modules](docs/images/pwm8a04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pwm8a04/images/pwm8a04-variants.png) | **PWM8A04** | Three PWM outputs, each with its own frequency and duty cycle as two numbers, plus the answer delay. The setpoints do not survive a power cycle. |
 
+### Analog voltage outputs
+
+| Photo | Family | What it gives you |
+|---|---|---|
+| [![N4DAC02 module](docs/images/n4dac02.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4dac02/images/n4dac02-board.webp) | **N4DAC02** | Two voltage outputs, O1 0.05–5.40 V and O2 0.10–10.25 V with a 0.01 V scale. Both are writable numbers, with disabled-by-default numbers for the `0..65535` output coefficients. Setpoints and coefficients survive a power cycle. The numbers show the stored setpoints, not a measured output voltage. |
+
 Models verified only against the manufacturer's documentation are marked as such in the
 [user guide](docs/guide.md): `RYR432D`, `25IOB16`, `25IOC32`, `N4AIB16`, `N4AIC24`,
 `N43VD04 5 V` and `N43VD04 20 V`.
@@ -74,7 +82,7 @@ The integration is distributed through the
 [Marketplace](https://www.home-assistant.io/integrations/marketplace): add the repository
 `https://github.com/sergeyastakhov/ha-eletechsup`, install **Eletechsup**, and restart Home Assistant.
 It needs Home Assistant 2026.10.4 or newer and the `modbus` integration;
-`eletechsup-modbus-library==0.19.0` is installed automatically.
+`eletechsup-modbus-library==0.20.0` is installed automatically.
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=eletechsup)
 

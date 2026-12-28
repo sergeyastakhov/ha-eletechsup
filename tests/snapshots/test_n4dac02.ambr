@@ -1,0 +1,32 @@
+# serializer version: 1
+# name: test_diagnostics_are_snapshotted
+  dict({
+    'entry': dict({
+      'family': 'n4dac02',
+      'host': '192.168.1.50',
+      'model': 'N4DAC02',
+      'port': 502,
+      'type': 'tcp',
+      'unit_id': 1,
+    }),
+    'entry_title': 'N4DAC02 (192.168.1.50:502 #1)',
+    'family': 'n4dac02',
+    'model': 'N4DAC02',
+    'profile': 'N4DAC02 two-channel voltage output',
+    'raw': dict({
+      'holding': dict({
+        0: 500,
+        1: 1000,
+        7: 1000,
+        8: 1000,
+        14: 1,
+        15: 3,
+      }),
+    }),
+    'settings': dict({
+      'address': 1,
+      'baudrate': 9600,
+      'message_spacing_ms': 0,
+    }),
+  })
+# ---

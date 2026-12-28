@@ -39,9 +39,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from eletechsup_modbus_library import (
-        AnalogBlock,
-        AnalogChannel,
-        AnalogChannelSpec,
+        AnalogInput,
+        AnalogInputBlock,
+        AnalogInputSpec,
         DeviceFamily,
         SettingsBlock,
     )
@@ -198,7 +198,7 @@ async def async_setup_entry(
     digital = coordinator.device.digital
     if isinstance(digital, DualCommandSetDigitalBlock):
         entities.append(EletechsupDiagnostic(coordinator, COMMAND_SET, lambda: digital.command_set))
-    analog = coordinator.device.analog
+    analog = coordinator.device.analog_inputs
     if analog is not None:
         entities.extend(
             EletechsupAnalogSensor(coordinator, analog, channel)
@@ -247,14 +247,14 @@ class EletechsupAnalogSensor(EletechsupEntity, SensorEntity):
     def __init__(
         self,
         coordinator: EletechsupCoordinator,
-        analog: AnalogBlock,
-        channel: AnalogChannel,
+        analog: AnalogInputBlock,
+        channel: AnalogInput,
     ) -> None:
         """Bind the entity to one analog channel of the block."""
         spec = channel.spec
         super().__init__(coordinator, f"analog_{spec.key}")
         self.channel = channel
-        self._spec: AnalogChannelSpec = spec
+        self._spec: AnalogInputSpec = spec
         unit, device_class = ANALOG_UNITS[spec.quantity]
         self._attr_device_class = device_class
         self._attr_state_class = SensorStateClass.MEASUREMENT

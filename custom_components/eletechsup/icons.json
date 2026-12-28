@@ -15,6 +15,12 @@
       "frequency": {
         "default": "mdi:sine-wave"
       },
+      "output_coefficient": {
+        "default": "mdi:tune"
+      },
+      "output_voltage": {
+        "default": "mdi:flash"
+      },
       "restart_timeout": {
         "default": "mdi:timer-refresh"
       },

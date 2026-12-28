@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_DOWN, Decimal
 from typing import TYPE_CHECKING, Protocol, cast
 
 from eletechsup_modbus_library import EletechsupError, SettingSpec
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfFrequency
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfFrequency,
+)
 from modbus_connection import ModbusError
 
 from .coordinator import write_error
 from .entity import EletechsupEntity
 
 if TYPE_CHECKING:
-    from eletechsup_modbus_library import AnalogChannel, PwmChannel, SettingsBlock
+    from eletechsup_modbus_library import (
+        AnalogInput,
+        AnalogOutputChannel,
+        PwmOutput,
+        SettingsBlock,
+    )
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -46,32 +57,51 @@ async def async_setup_entry(
     entry: EletechsupConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Add the settings the profile declares, and readable corrections."""
+    """Add the profile-driven numbers: settings, PWM, corrections and outputs."""
     coordinator = entry.runtime_data
     device = coordinator.device
     settings = device.settings
-    if settings is None:
-        return
-    family = device.profile.family
-    fields = {spec.name: spec for spec in settings.writable_fields()}
     entities: list[NumberEntity] = []
-    if "return_time" in fields:
-        entities.append(EletechsupReturnTime(coordinator, settings))
-    if "timeout" in fields:
-        entities.append(EletechsupRestartTimeout(coordinator, cast("_TimeoutSettings", settings)))
-    pwm = device.pwm
+    if settings is not None:
+        fields = {spec.name: spec for spec in settings.writable_fields()}
+        if "return_time" in fields:
+            entities.append(EletechsupReturnTime(coordinator, settings))
+        if "timeout" in fields:
+            entities.append(
+                EletechsupRestartTimeout(coordinator, cast("_TimeoutSettings", settings))
+            )
+    pwm = device.pwm_outputs
     if pwm is not None:
         entities.extend(EletechsupPwmFrequency(coordinator, channel) for channel in pwm.outputs)
         entities.extend(EletechsupPwmDuty(coordinator, channel) for channel in pwm.outputs)
-    analog = device.analog
-    if analog is not None and family.correction is not None and family.correction_readback:
+    analog = device.analog_inputs
+    if (
+        analog is not None
+        and device.profile.family.correction is not None
+        and device.profile.family.correction_readback
+    ):
         entities.extend(EletechsupCorrection(coordinator, channel) for channel in analog.inputs)
+    outputs = device.analog_outputs
+    if outputs is not None:
+        entities.extend(EletechsupAnalogOutput(coordinator, channel) for channel in outputs.outputs)
+        entities.extend(
+            EletechsupOutputCoefficient(coordinator, channel) for channel in outputs.outputs
+        )
     async_add_entities(entities)
 
 
 def _setting_spec(settings: _WritableSettings, name: str) -> SettingSpec:
     """Return the current public description of one numeric setting."""
     return next(spec for spec in settings.writable_fields() if spec.name == name)
+
+
+def _to_channel_scale(value: float, scale: float) -> float:
+    """Round a number value to the nearest whole channel-scale count."""
+    counts = (Decimal(str(value)) / Decimal(str(scale))).quantize(
+        Decimal(1),
+        rounding=ROUND_HALF_DOWN,
+    )
+    return float(counts * Decimal(str(scale)))
 
 
 class EletechsupReturnTime(EletechsupEntity, NumberEntity):
@@ -212,7 +242,7 @@ class EletechsupCorrection(EletechsupEntity, NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: AnalogChannel) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, channel: AnalogInput) -> None:
         """Bind the entity to one analog channel of the profile."""
         spec = channel.spec
         super().__init__(coordinator, f"correction_{spec.key}")
@@ -246,7 +276,7 @@ class EletechsupPwmFrequency(EletechsupEntity, NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmChannel) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmOutput) -> None:
         """Bind the entity to one PWM channel of the block."""
         super().__init__(coordinator, f"frequency_{channel.key}")
         self.channel = channel
@@ -283,7 +313,7 @@ class EletechsupPwmDuty(EletechsupEntity, NumberEntity):
     _attr_native_step = 1
     _attr_mode = NumberMode.SLIDER
 
-    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmChannel) -> None:
+    def __init__(self, coordinator: EletechsupCoordinator, channel: PwmOutput) -> None:
         """Bind the entity to one PWM channel of the block."""
         super().__init__(coordinator, f"duty_{channel.key}")
         self.channel = channel
@@ -305,3 +335,77 @@ class EletechsupPwmDuty(EletechsupEntity, NumberEntity):
     def available(self) -> bool:
         """A PWM channel follows the poll of its block, not the digital one."""
         return super().available and self.coordinator.pwm_ok
+
+
+class EletechsupAnalogOutput(EletechsupEntity, NumberEntity):
+    """The voltage setpoint of one analog output, in volts.
+
+    The value is the setpoint stored in the device, not a measurement of the
+    output terminal. Limits and scale come from the profile channel.
+    """
+
+    _attr_translation_key = "output_voltage"
+    _attr_device_class = NumberDeviceClass.VOLTAGE
+    _attr_native_unit_of_measurement = UnitOfElectricPotential.VOLT
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: EletechsupCoordinator, channel: AnalogOutputChannel) -> None:
+        """Bind the number to one analog output channel."""
+        spec = channel.spec
+        super().__init__(coordinator, f"output_voltage_{spec.key}")
+        self.channel = channel
+        self._attr_native_min_value = spec.minimum
+        self._attr_native_max_value = spec.maximum
+        self._attr_native_step = spec.scale
+        self._attr_translation_placeholders = {"channel": spec.terminal or spec.key}
+
+    @property
+    def native_value(self) -> float | None:
+        """The stored setpoint from the last output poll, in volts."""
+        return self.channel.value
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write a voltage setpoint, rounded to the channel scale."""
+        volts = _to_channel_scale(value, self.channel.spec.scale)
+        await self.coordinator.async_set_output_voltage(self.channel.index, volts)
+
+    @property
+    def available(self) -> bool:
+        """An output follows the poll of its analog-output block."""
+        return super().available and self.coordinator.analog_outputs_ok
+
+
+class EletechsupOutputCoefficient(EletechsupEntity, NumberEntity):
+    """One output multiplier, as a raw word in the device."""
+
+    _attr_translation_key = "output_coefficient"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = 0xFFFF
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, coordinator: EletechsupCoordinator, channel: AnalogOutputChannel) -> None:
+        """Bind the number to one analog output channel."""
+        spec = channel.spec
+        super().__init__(coordinator, f"output_coefficient_{spec.key}")
+        self.channel = channel
+        self._attr_translation_placeholders = {
+            "channel": spec.terminal or spec.key,
+        }
+
+    @property
+    def native_value(self) -> float | None:
+        """The coefficient from the last read, not a guess from the write."""
+        value = self.channel.coefficient
+        return None if value is None else float(value)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Write one output coefficient word and show the confirmed value."""
+        await self.coordinator.async_set_output_coefficient(self.channel.index, round(value))
+
+    @property
+    def available(self) -> bool:
+        """A coefficient follows the poll of its analog-output block."""
+        return super().available and self.coordinator.analog_outputs_ok

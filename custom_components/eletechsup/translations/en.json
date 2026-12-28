@@ -125,6 +125,12 @@
       "frequency": {
         "name": "Frequency {channel}"
       },
+      "output_coefficient": {
+        "name": "Output coefficient {channel}"
+      },
+      "output_voltage": {
+        "name": "Voltage setpoint {channel}"
+      },
       "restart_timeout": {
         "name": "Restart timeout"
       },
@@ -430,7 +436,8 @@
         "n4via02": "N4VIA02 — 2 voltage and current channels",
         "n4aia": "N4AIA — 8/16/24 analog inputs",
         "n43vd04": "N43VD04 — 4 voltage inputs (5/10/20 V)",
-        "pwm8a04": "PWM8A04 — three-channel PWM generator"
+        "pwm8a04": "PWM8A04 — three-channel PWM generator",
+        "n4dac02": "N4DAC02 — dual-channel voltage output"
       }
     },
     "command": {

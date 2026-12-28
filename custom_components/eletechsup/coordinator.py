@@ -40,10 +40,11 @@ from .const import (
 
 if TYPE_CHECKING:
     from eletechsup_modbus_library import (
-        AnalogBlock,
+        AnalogInputBlock,
+        AnalogOutputBlock,
         DigitalBlock,
         EletechsupDevice,
-        PwmBlock,
+        PwmOutputBlock,
         SettingsBlock,
     )
     from homeassistant.config_entries import ConfigEntry
@@ -113,19 +114,27 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         self._polls = 0
         self.analog_ok = True
         self.pwm_ok = True
+        self.analog_outputs_ok = True
         self.last_error: str | None = None
 
     async def _async_update_data(self) -> None:
         """Read the blocks the family has; the first of them proves it is alive.
 
-        The order is digital, analog, PWM, so a relay module is proven by its state
-        read, a measurement-only family by its analog read and a PWM-only family by
-        its setpoints. The rest are read afterwards without the liveness count: the
-        module has already answered, so their failure hides only their own entities.
+        The order is digital, analog inputs, PWM outputs and analog outputs, so a
+        relay module is proven by its state read, a measurement-only family by its
+        analog read, a PWM-only family by its setpoints and the N4DAC02 by its
+        voltage setpoints. The rest are read afterwards without the liveness count:
+        the module has already answered, so their failure hides only their own
+        entities.
         """
         blocks = [
             block
-            for block in (self.device.digital, self.device.analog, self.device.pwm)
+            for block in (
+                self.device.digital,
+                self.device.analog_inputs,
+                self.device.pwm_outputs,
+                self.device.analog_outputs,
+            )
             if block is not None
         ]
         if not blocks:
@@ -136,9 +145,13 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         for block in rest:
             await self._async_read_block(block)
         await self._async_update_corrections()
+        await self._async_update_output_coefficients()
         await self._async_update_settings()
 
-    async def _async_poll_liveness(self, block: DigitalBlock | AnalogBlock | PwmBlock) -> bool:
+    async def _async_poll_liveness(
+        self,
+        block: DigitalBlock | AnalogInputBlock | PwmOutputBlock | AnalogOutputBlock,
+    ) -> bool:
         """Poll the block that proves the module is alive, counting failures.
 
         Returns ``False`` while a failure is still inside the tolerated window; the
@@ -168,7 +181,10 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             self._async_clear_address_moved()
         return True
 
-    async def _async_read_block(self, block: DigitalBlock | AnalogBlock | PwmBlock) -> None:
+    async def _async_read_block(
+        self,
+        block: DigitalBlock | AnalogInputBlock | PwmOutputBlock | AnalogOutputBlock,
+    ) -> None:
         """Read a block whose failure must not make the entry unavailable.
 
         The liveness block has already answered, so only the entities of this
@@ -183,17 +199,24 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             return
         self._mark_block(block, ok=True)
 
-    def _mark_block(self, block: DigitalBlock | AnalogBlock | PwmBlock, *, ok: bool) -> None:
+    def _mark_block(
+        self,
+        block: DigitalBlock | AnalogInputBlock | PwmOutputBlock | AnalogOutputBlock,
+        *,
+        ok: bool,
+    ) -> None:
         """Keep the availability flag of a block whose entities can hide values."""
-        if block is self.device.analog:
+        if block is self.device.analog_inputs:
             self.analog_ok = ok
-        elif block is self.device.pwm:
+        elif block is self.device.pwm_outputs:
             self.pwm_ok = ok
+        elif block is self.device.analog_outputs:
+            self.analog_outputs_ok = ok
 
     async def _async_update_corrections(self) -> None:
         """Read readable corrections so their numbers show the device value."""
         family = self.device.profile.family
-        analog = self.device.analog
+        analog = self.device.analog_inputs
         if analog is None or family.correction is None or not family.correction_readback:
             return
         try:
@@ -201,6 +224,17 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
         except ModbusError as err:
             self.last_error = f"{type(err).__name__}: {err}"
             _LOGGER.debug("%s: could not read corrections: %s", self.name, err)
+
+    async def _async_update_output_coefficients(self) -> None:
+        """Read output coefficients so their configuration numbers stay current."""
+        outputs = self.device.analog_outputs
+        if outputs is None:
+            return
+        try:
+            await outputs.async_update_coefficients()
+        except ModbusError as err:
+            self.last_error = f"{type(err).__name__}: {err}"
+            _LOGGER.debug("%s: could not read output coefficients: %s", self.name, err)
 
     async def _async_update_settings(self) -> None:
         """Read the settings at the first poll, then once a minute.
@@ -436,6 +470,25 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             raise write_error(err) from err
         self.async_set_updated_data(None)
 
+    async def async_set_output_voltage(self, channel: int, volts: float) -> None:
+        """Write one output voltage setpoint, confirmed by the library reading it back."""
+        try:
+            await self._analog_outputs().write_voltage(channel, volts)
+        except (ModbusError, EletechsupError) as err:
+            # A read-back mismatch has already refreshed the block cache.
+            self.async_set_updated_data(None)
+            raise write_error(err) from err
+        self.async_set_updated_data(None)
+
+    async def async_set_output_coefficient(self, channel: int, value: int) -> None:
+        """Write one output coefficient, confirmed by the library reading it back."""
+        try:
+            await self._analog_outputs().write_coefficient(channel, value)
+        except (ModbusError, EletechsupError) as err:
+            self.async_set_updated_data(None)
+            raise write_error(err) from err
+        self.async_set_updated_data(None)
+
     async def async_set_correction(self, channel: int, value: int) -> None:
         """Write one analog correction and show the value the device confirmed."""
         try:
@@ -486,16 +539,23 @@ class EletechsupCoordinator(DataUpdateCoordinator[None]):
             raise UnsupportedOperationError(self.device.profile.model, "digital output")
         return digital
 
-    def _analog(self) -> AnalogBlock:
+    def _analog(self) -> AnalogInputBlock:
         """The analog block, or the refusal of a family without measured channels."""
-        analog = self.device.analog
+        analog = self.device.analog_inputs
         if analog is None:
             raise UnsupportedOperationError(self.device.profile.model, "analog channel")
         return analog
 
-    def _pwm(self) -> PwmBlock:
+    def _pwm(self) -> PwmOutputBlock:
         """The PWM block, or the refusal of a family without PWM channels."""
-        pwm = self.device.pwm
+        pwm = self.device.pwm_outputs
         if pwm is None:
             raise UnsupportedOperationError(self.device.profile.model, "pwm channel")
         return pwm
+
+    def _analog_outputs(self) -> AnalogOutputBlock:
+        """The analog-output block, or the refusal of a family without voltage outputs."""
+        outputs = self.device.analog_outputs
+        if outputs is None:
+            raise UnsupportedOperationError(self.device.profile.model, "analog output")
+        return outputs
